@@ -33,6 +33,8 @@ object Store {
 
     /** BPM worked out by listening to the song. 0 means that no clear beat was found. */
     var beats by mutableStateOf(emptyMap<String, Int>()); private set
+    /** Favourite radio stations and songs of Audius. */
+    var stations by mutableStateOf(emptyList<Station>()); private set
     var filter by mutableStateOf(true); private set
     var autoLyrics by mutableStateOf(true); private set
     var shuffle by mutableStateOf(false); private set
@@ -51,6 +53,7 @@ object Store {
             o.optJSONObject("edits")?.let { e -> edits = e.keys().asSequence().associateWith { editFrom(e.getJSONObject(it)) } }
             hidden = strings(o.optJSONArray("hidden")).toSet()
             beats = counts(o.optJSONObject("beats"))
+            stations = objects(o.optJSONArray("stations")).map(Station::of)
             filter = o.optBoolean("filter", true)
             autoLyrics = o.optBoolean("autoLyrics", true)
             shuffle = o.optBoolean("shuffle", false)
@@ -73,6 +76,7 @@ object Store {
         put("edits", JSONObject().apply { edits.forEach { (k, e) -> put(k, editTo(e)) } })
         put("hidden", JSONArray(hidden.toList()))
         put("beats", JSONObject(beats))
+        put("stations", JSONArray(stations.map { it.json() }))
         put("filter", filter)
         put("autoLyrics", autoLyrics)
         put("shuffle", shuffle)
@@ -101,6 +105,11 @@ object Store {
     fun hide(key: String) { hidden = hidden + key; save() }
     fun unhideAll() { hidden = emptySet(); save() }
     fun keepBeats(found: Map<String, Int>) { beats = beats + found; save() }
+
+    fun keepStation(s: Station, on: Boolean) {
+        stations = if (on) listOf(s) + stations.filter { it.id != s.id } else stations.filter { it.id != s.id }
+        save()
+    }
 
     fun keepShuffle(on: Boolean) { shuffle = on; save() }
     fun keepFilter(on: Boolean) { filter = on; save() }

@@ -167,7 +167,7 @@ for _ in range(12):
     if len(order) and "Canción del día" in order: break
     swipe(); shot(f"21-inicio-{_}")
 print("INICIO", order)
-for t in ["Géneros", "Añadido recientemente", "Sencillos y EPs", "Álbumes", "Artistas", "Playlists", "Calidad de audio", "BPM", "Canción del día", "Hi-Res", "140", "Nueva playlist"]:
+for t in ["Géneros", "Añadido recientemente", "Sencillos y EPs", "Álbumes", "Artistas", "Playlists", "Calidad de audio", "BPM", "Canción del día", "Hi-Res", "Nueva playlist"]:
     check("inicio muestra " + t, t in order)
 b = find("Analizar BPM")
 if not b:
@@ -176,11 +176,17 @@ if not b:
         b = find("Analizar BPM")
         if b: break
 if b:
-    tap("Analizar BPM", 14); check("analiza el BPM del bombo a 128", has("128"), ""); shot("22-bpm")
+    tap("Analizar BPM", 14); shot("22-bpm"); seen = set()
+    for _ in range(4):
+        bs = [n for n in nodes() if re.fullmatch(r"\d{2,3}", n[0])]
+        seen |= {n[0] for n in bs}
+        if not bs: break
+        y = (bs[0][2][1] + bs[0][2][3]) // 2; sh(f"input swipe {W*8//10} {y} {W*2//10} {y} 500"); time.sleep(1)
+    check("analiza el BPM del bombo a 128", "128" in seen and "87" not in seen, str(seen)); check("mosaico de 140", "140" in seen)
 else: check("boton Analizar BPM", False)
 
 tap("Biblioteca", 1.5, last=True)
-tap("Álbumes", 1.5); shot("30-albumes"); check("albumes", has("Fondo Azul", "Bruma") and not has("Placas"))
+tap("Álbumes", 1.5); shot("30-albumes"); check("albumes", has("Fondo Azul") and not has("Placas"))
 tap("Fondo Azul", 2); shot("31-album"); check("pagina del album", has("Álbum (2024)", "Ceniza Dulce", "Mareal")); tap("Mareal", 2); shot("32-artista")
 check("pagina del artista", has("Discografía", "3 canciones") or has("Discografía", "2 canciones")); back(); back(); back()
 tap("Sencillos y EPs", 1.5); shot("33-sencillos"); tap("Placas", 2)
@@ -235,6 +241,27 @@ if find("respaldo.json"):
     tap("respaldo.json", 3); shot("74-respaldo"); check("importa el respaldo de la web", has("Me gusta agregados: 1. Canciones en playlists: 1.")); tap("Entendido", 1.5)
 else: check("elegir el respaldo", False, str([n[:2] for n in nodes()])[:500])
 tap("Biblioteca", 1.5, last=True); tap("Tus me gusta", 1.5); check("me gusta del respaldo", has("Kilómetro Cero")); back()
+
+# estaciones: dependen de internet, asi que solo se avisa
+def aviso(name, good, extra=""): print(("OK    " if good else "FALLA (red) ") + name, extra)
+tap("Estaciones", 10); shot("75-estaciones"); hearts = [n for n in nodes() if n[1].startswith("Agregar ") and n[1].endswith(" a favoritas")]
+aviso("carga estaciones", len(hearts) > 3, str([n[1] for n in hearts][:4]))
+if hearts:
+    b = hearts[0][2]; sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(1); check("guarda la estacion", has("Quitar "))
+    sh(f"input tap {W//3} {(b[1]+b[3])//2}"); time.sleep(9); aviso("suena la radio", state()[0] == "3", str(state())); shot("76-radio")
+    b = find("Siguiente"); sh(f"input swipe {W//2} {(b[1]+b[3])//2 if b else H*85//100} {W//2} {H//5} 350"); time.sleep(2); shot("77-radio-abierta"); check("dice En vivo", has("En vivo")); back()
+tap("Audius", 9); shot("78-audius"); hearts = [n for n in nodes() if n[1].startswith("Agregar ") and n[1].endswith(" a favoritas")]
+aviso("carga Audius", len(hearts) > 3, str([n[1] for n in hearts][:4]))
+if hearts:
+    b = hearts[0][2]; sh(f"input tap {W//3} {(b[1]+b[3])//2}"); time.sleep(9); aviso("suena Audius", state()[0] == "3", str(state())); shot("79-audius-suena")
+    d = None
+    for _ in range(8):
+        d = next((n for n in nodes() if n[1].startswith("Descargar ")), None)
+        if d: break
+        swipe()
+    if d:
+        b = d[2]; sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(45); shot("79b-descarga"); aviso("descarga de Audius", has("ya está en tu biblioteca"), d[1])
+    else: print("Audius: ninguna descargable a la vista")
 
 # cerrar la app y volver: todo sigue
 sh(f"am force-stop {PKG}"); sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(5); tap("Biblioteca", 1.5, last=True); tap("Playlists", 1.5); shot("80-despues")

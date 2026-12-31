@@ -46,6 +46,8 @@ fun detectBpm(x: FloatArray, rate: Int, genre: String): Int {
     }
     val mL = dL.average().toFloat() + 1e-9f
     val mH = dH.average().toFloat() + 1e-9f
+    // A held note has no hits: what is left is only the noise of the file.
+    if (mL < .004f && mH < .004f) return 0
     val beat = FloatArray(n) { dL[it] / mL + .5f * dH[it] / mH }
     val window = 86
     val smooth = FloatArray(n)

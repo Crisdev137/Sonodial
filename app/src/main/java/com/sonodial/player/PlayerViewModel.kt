@@ -99,7 +99,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun syncQueue(p: Player) {
         val c = catalog ?: return
         val now = p.currentMediaItemIndex
-        val list = (0 until p.mediaItemCount).map { c.byKey[p.getMediaItemAt(it).mediaId] }
+        val list = (0 until p.mediaItemCount).map { i -> p.getMediaItemAt(i).mediaId.let { c.byKey[it] ?: Online.track(it) } }
         // Songs that were deleted or hidden leave the queue; the one playing is allowed to finish.
         val gone = list.indices.lastOrNull { list[it] == null && it != now }
         if (gone != null) return p.removeMediaItem(gone)
@@ -178,7 +178,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncCurrent() {
-        val t = controller?.currentMediaItem?.mediaId?.let { catalog?.byKey?.get(it) }
+        val t = controller?.currentMediaItem?.mediaId?.let { catalog?.byKey?.get(it) ?: Online.track(it) }
         if (t == current) return
         val same = t != null && t.id == current?.id
         current = t
@@ -212,7 +212,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(t.uri).build())
         .setMediaMetadata(
             MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist.ifEmpty { null }).setAlbumTitle(t.album.ifEmpty { null })
-                .setArtworkUri(Art.albumUri(t)).build()
+                .setArtworkUri(if (t.online) t.artUrl.ifEmpty { null }?.let(Uri::parse) else Art.albumUri(t)).build()
         )
         .build()
 
@@ -269,7 +269,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun find(p: SmartPlaylist): List<Track> {
         val liked = Store.likes.toHashSet()
         val plays = Store.plays
-        return p.find(catalog?.tracks.orEmpty(), { plays[it.key] ?: 0 }, { it.key in liked }, System.currentTimeMillis() / 1000)
+        return p.find(catalog?.tracks.orEmpty().filter { it.folder != Online.FOLDER }, { plays[it.key] ?: 0 }, { it.key in liked }, System.currentTimeMillis() / 1000)
+    }
+
+    fun download(s: Station) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        if (Online.download(app, s)) rescan() else nav.sheet = Sheet.Notice(s.name, app.getString(R.string.download_failed))
     }
 
     fun loadLyrics() {

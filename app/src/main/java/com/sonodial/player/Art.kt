@@ -49,7 +49,8 @@ object Art {
         if (hasNone(t)) return null
         return withContext(Dispatchers.IO) {
             gate.withPermit {
-                val b = small(context, t, if (card) CARD else THUMB)?.asImageBitmap()
+                val px = if (card) CARD else THUMB
+                val b = (if (t.online) online(t, px) else small(context, t, px) ?: Online.savedCover(context, t)?.let { decode(it, px) } ?: embedded(context, t, px))?.asImageBitmap()
                 if (b != null) thumbs.put(slot(t, card), b) else synchronized(missing) { missing.add(t.id) }
                 b
             }
@@ -59,7 +60,7 @@ object Art {
     suspend fun cover(context: Context, t: Track): Cover {
         covers.get(t.id)?.let { return it }
         return withContext(Dispatchers.IO) {
-            val b = embedded(context, t) ?: small(context, t, 800)
+            val b = if (t.online) online(t, 720) else embedded(context, t, 720) ?: Online.savedCover(context, t)?.let { decode(it, 720) } ?: small(context, t, 800)
             val c = if (b == null) intArrayOf(paletteFor(t.title).toInt()).let { Cover(null, null, accentOf(it), brightness(it)) } else make(b)
             covers.put(t.id, c)
             c
@@ -73,11 +74,17 @@ object Art {
         null
     }
 
-    private fun embedded(context: Context, t: Track): Bitmap? {
+    private fun online(t: Track, px: Int): Bitmap? = try {
+        Online.picture(t.artUrl)?.let { decode(it, px) }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun embedded(context: Context, t: Track, px: Int): Bitmap? {
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(context, t.uri)
-            r.embeddedPicture?.let { decode(it, 720) }
+            r.embeddedPicture?.let { decode(it, px) }
         } catch (e: Exception) {
             null
         } finally {

@@ -115,5 +115,7 @@ class LogicTest {
             assertEquals(bpm.toDouble(), detectBpm(x, rate, if (bpm == 174) "Drum & Bass" else "").toDouble(), 1.0)
         }
         assertEquals(0, detectBpm(FloatArray(rate * 30) { .2f }, rate, ""))
+        val noise = java.util.Random(5)
+        assertEquals(0, detectBpm(FloatArray(rate * 40) { (Math.sin(2 * Math.PI * 300 * it / rate) * .12 + noise.nextGaussian() * 1e-4).toFloat() }, rate, ""))
     }
 }

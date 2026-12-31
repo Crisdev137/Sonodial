@@ -238,6 +238,7 @@ private fun Pages(ui: Ui) {
             null -> when (nav.tab) {
                 Tab.HOME -> HomeScreen(ui)
                 Tab.SEARCH -> SearchScreen(ui)
+                Tab.STATIONS -> StationsScreen(ui)
                 Tab.LIBRARY -> LibraryScreen(ui)
             }
             is Screen.Songs -> SongsScreen(ui, s.list)

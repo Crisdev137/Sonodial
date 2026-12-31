@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -129,11 +130,20 @@ fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
                     else if (track.album.isNotEmpty()) Label(track.album, size = 16.sp, color = Color(0xB3FFFFFF))
                 }
                 Spacer(Modifier.width(8.dp))
-                IconButton(Icons.plusCircle, stringResource(R.string.add_to_playlist), size = 26.dp) { vm.nav.sheet = Sheet.AddTo(listOf(track)) }
-                LikeButton(track.key in Store.likes) { Store.setLiked(track.key, it) }
+                val station = Online.station(track.key)
+                if (station != null) {
+                    if (station.downloadable && Online.canDownload) DownloadButton(vm, station, 25)
+                    LikeButton(Store.stations.any { it.id == station.id }) { Store.keepStation(station, it) }
+                } else {
+                    IconButton(Icons.plusCircle, stringResource(R.string.add_to_playlist), size = 26.dp) { vm.nav.sheet = Sheet.AddTo(listOf(track)) }
+                    LikeButton(track.key in Store.likes) { Store.setLiked(track.key, it) }
+                }
             }
             Spacer(Modifier.weight(.7f))
-            Seek(vm, track, visible)
+            if (track.live) Row(Modifier.height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFFF3B30)))
+                Label(stringResource(R.string.live), Modifier.padding(start = 8.dp), 15.sp, FontWeight.SemiBold)
+            } else Seek(vm, track, visible)
             Spacer(Modifier.weight(.7f))
             Row(Modifier.width(260.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 IconButton(Icons.previous, stringResource(R.string.previous), box = 60.dp, size = 40.dp) { vm.previous() }
@@ -152,7 +162,7 @@ fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
                 IconButton(Icons.timer, stringResource(R.string.timer), if (Sleep.endsAt != null) LikeGreen else soft, box = 48.dp) { vm.nav.sheet = Sheet.Timer }
                 IconButton(Icons.shuffle, stringResource(R.string.shuffle), if (Store.shuffle) LikeGreen else soft, box = 48.dp) { vm.toggleShuffle() }
                 IconButton(Icons.queue, stringResource(R.string.queue), soft, box = 48.dp) { vm.nav.overlay = Overlay.QUEUE }
-                IconButton(Icons.lyrics, stringResource(R.string.lyrics), soft, box = 48.dp) {
+                if (track.live) Spacer(Modifier.width(48.dp)) else IconButton(Icons.lyrics, stringResource(R.string.lyrics), soft, box = 48.dp) {
                     vm.loadLyrics()
                     vm.nav.overlay = Overlay.LYRICS
                 }

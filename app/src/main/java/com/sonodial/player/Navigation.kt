@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 
 enum class Tab(val title: Int, val icon: ImageVector) {
-    HOME(R.string.home, Icons.home), SEARCH(R.string.search, Icons.search), LIBRARY(R.string.library, Icons.library)
+    HOME(R.string.home, Icons.home), SEARCH(R.string.search, Icons.search), STATIONS(R.string.stations, Icons.stations), LIBRARY(R.string.library, Icons.library)
 }
 
 enum class SongList(val title: Int) {

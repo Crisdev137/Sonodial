@@ -10,7 +10,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -30,7 +33,7 @@ class PlaybackService : MediaSessionService() {
             if (!p.isPlaying) return
             heard += 5
             val key = p.currentMediaItem?.mediaId
-            if (heard >= 30 && key != null && counted != key) {
+            if (heard >= 30 && key != null && counted != key && Online.track(key) == null) {
                 counted = key
                 Store.addPlay(key)
             }
@@ -42,7 +45,9 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
-        val player = ExoPlayer.Builder(this)
+        // Some stations answer from another address first.
+        val web = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("Sonodial/2.0")
+        val player = ExoPlayer.Builder(this, DefaultMediaSourceFactory(DefaultDataSource.Factory(this, web)))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
             )
@@ -63,7 +68,10 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 heard = 0
                 counted = null
-                mediaItem?.let { Store.played(it.mediaId) }
+                val key = mediaItem?.mediaId ?: return
+                val online = Online.track(key) != null
+                if (!online) Store.played(key)
+                player.setWakeMode(if (online) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
             }
         })
         Sleep.onEnd = { player.pause() }

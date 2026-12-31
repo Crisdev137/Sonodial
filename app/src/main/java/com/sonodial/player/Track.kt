@@ -22,6 +22,9 @@ data class Track(
     val folder: String,
     /** Album Android knows this file by, to ask for its picture. Does not change when the info is edited. */
     val artId: Long = albumId,
+    /** Only for what plays from the internet. */
+    val artUrl: String = "",
+    val live: Boolean = false,
     val tags: Tags? = null
 ) : Facts {
     /** Stays the same if the phone rebuilds its index, and matches the backups of the web app. */
@@ -31,6 +34,7 @@ data class Track(
     override val bpm get() = tags?.bpm ?: 0
     val kbps = kbps(size, durationMs)
     override val quality = qualityOf(isLossless(ext, mime), kbps, tags?.bits ?: 0, tags?.rate ?: 0)
+    val online get() = artUrl.isNotEmpty() || id < -(1L shl 39)
     val searchKey = plain("$title $artist $album ${tags?.genre.orEmpty()}")
 }
 
