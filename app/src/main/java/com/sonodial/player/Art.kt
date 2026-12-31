@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 
 /** Cover, its blurred copy (made once, so scrolling and opening cost nothing) and the accent colour. */
 @Immutable
-class Cover(val image: ImageBitmap?, val blurred: ImageBitmap?, val accent: Int)
+class Cover(val image: ImageBitmap?, val blurred: ImageBitmap?, val accent: Int, val brightness: Float)
 
 object Art {
     private const val THUMB = 192
@@ -58,7 +58,7 @@ object Art {
         covers.get(t.id)?.let { return it }
         return withContext(Dispatchers.IO) {
             val b = embedded(context, t) ?: small(context, t, 800)
-            val c = if (b == null) Cover(null, null, accentOf(intArrayOf(paletteFor(t.title).toInt()))) else make(b)
+            val c = if (b == null) intArrayOf(paletteFor(t.title).toInt()).let { Cover(null, null, accentOf(it), brightness(it)) } else make(b)
             covers.put(t.id, c)
             c
         }
@@ -106,7 +106,7 @@ object Art {
         val accent = accentOf(px)
         repeat(3) { boxBlur(px, n, 3) }
         val soft = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
-        return Cover(b.asImageBitmap(), soft.asImageBitmap(), accent)
+        return Cover(b.asImageBitmap(), soft.asImageBitmap(), accent, brightness(px))
     }
 
     private fun boxBlur(px: IntArray, n: Int, radius: Int) {

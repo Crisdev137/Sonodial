@@ -44,6 +44,8 @@ class RulesTest {
         assertEquals("1:02:03", clock(3_723_000))
         assertEquals("bjork", plain("Björk"))
         assertEquals(-1, accentOf(IntArray(9) { 0xFF808080.toInt() }))
+        assertEquals(1f, brightness(intArrayOf(-1)), .001f)
+        assertEquals(0f, brightness(intArrayOf(0xFF000000.toInt())), .001f)
         val c = 0xFF2A6A88.toInt()
         val back = fromHsl(toHsl(c))
         for (s in listOf(16, 8, 0)) assertTrue(Math.abs((c shr s and 255) - (back shr s and 255)) <= 1)

@@ -134,6 +134,14 @@ fun fromHsl(c: Hsl): Int {
     return (255 shl 24) or (v(r) shl 16) or (v(g) shl 8) or v(b)
 }
 
+/** How bright a picture is, 0 black to 1 white. */
+fun brightness(pixels: IntArray): Float {
+    if (pixels.isEmpty()) return 0f
+    var sum = 0.0
+    for (p in pixels) sum += .299 * (p shr 16 and 255) + .587 * (p shr 8 and 255) + .114 * (p and 255)
+    return (sum / pixels.size / 255).toFloat()
+}
+
 /** Readable accent for dark backgrounds, taken from the cover. Grey covers give white. */
 fun accentOf(pixels: IntArray): Int {
     var x = 0.0

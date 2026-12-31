@@ -94,9 +94,15 @@ tap("Reproducir", 1.5, last=True); check("sigue", state()[0] == "3", str(state()
 now = state()[1]; tap("Aleatorio", 1.5, last=True); check("aleatorio no corta la cancion", state()[1] == now and state()[0] == "3", str(state()))
 b = find("Volumen")
 if b:
-    v0 = sh("dumpsys audio | grep -A6 'STREAM_MUSIC:' | grep -i 'streamVolume\\|Current'")
-    y = (b[1]+b[3])//2
-    sh(f"input swipe {b[0]+(b[2]-b[0])*9//10} {y} {b[2]} {y} 300")
+    def vol():
+        return int(re.search(r"volume is (\d+)", sh("media volume --stream 3 --get"))[1])
+    top = int(re.search(r"\.\.(\d+)\]", sh("media volume --stream 3 --get"))[1])
+    y = (b[1]+b[3])//2; r = (b[3]-b[1])/4; v0 = vol()
+    sh(f"input swipe {b[0]+(b[2]-b[0])*9//10} {y} {b[0]+(b[2]-b[0])*7//10} {y} 300"); time.sleep(.8)
+    check("tocar la linea no cambia el volumen", vol() == v0, f"{v0} -> {vol()}")
+    x = int(b[0] + r + (b[2]-b[0]-2*r) * v0 / top)
+    sh(f"input swipe {x} {y} {b[0]+(b[2]-b[0])*8//10} {y} 500"); time.sleep(.8)
+    check("arrastrar el circulo cambia el volumen del celular", vol() > v0, f"{v0} -> {vol()} de {top}")
     shot("07-volumen")
 # media bajada y suelta: debe cerrarse siguiendo el dedo
 sh(f"input swipe {W//2} {H//4} {W//2} {H*9//10} 600 & sleep 0.45; screencap -p /sdcard/m.png; wait"); adb("pull", "/sdcard/m.png", f"{OUT}/08-cerrando.png"); time.sleep(1.5)

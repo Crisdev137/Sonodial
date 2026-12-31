@@ -78,3 +78,19 @@ jobs:
           cp -r capturas /tmp/c && cd /tmp/c && git init -q -b capturas && git add -A
           git -c user.name=Claude -c user.email=noreply@anthropic.com commit -q -m "Capturas de ${{ github.sha }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" capturas
+  publicar:
+    needs: prueba
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sonodial-nativo
+      - name: Publicar en Releases como versión de prueba
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "nativo-${{ github.run_number }}" Sonodial-nativo.apk --prerelease --target "${{ github.sha }}" \
+            --title "Sonodial nativo ${{ github.run_number }} (prueba)" --notes "App nativa en Kotlin, etapa 1. Descarga Sonodial-nativo.apk e instálalo."

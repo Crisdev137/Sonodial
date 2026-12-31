@@ -93,8 +93,13 @@ fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p, mix(p, Color.Black, .55f)))))
             }
         }
-        // Keeps white text readable on any cover, bright ones included.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33000000), Color(0x66000000), Color(0xA6000000)))))
+        // Keeps white text readable on any cover: the brighter it is, the more it is dimmed.
+        val dim = ((cover?.brightness ?: 0f) - .45f).coerceAtLeast(0f) * .6f
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = .2f + dim * .6f), Color.Black.copy(alpha = .4f + dim), Color.Black.copy(alpha = .65f + dim * .5f)))
+            )
+        )
 
         val art: Dp = minOf(maxWidth - 40.dp, maxHeight * .44f)
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars), horizontalAlignment = Alignment.CenterHorizontally) {
