@@ -15,7 +15,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -41,17 +40,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,14 +70,9 @@ import kotlinx.coroutines.launch
 private val AUDIO_PERMISSION =
     if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
-private enum class Tab(val title: Int, val icon: ImageVector) {
-    HOME(R.string.home, Icons.home), SEARCH(R.string.search, Icons.search), LIBRARY(R.string.library, Icons.library)
-}
-
 private val NAV = 56.dp
 private val MINI = 56.dp
 private val GAP = 8.dp
-private val EASE = CubicBezierEasing(.22f, .8f, .28f, 1f)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,8 +137,7 @@ private fun AskPermission(onResult: (Boolean) -> Unit) {
 
 @Composable
 private fun Main(vm: PlayerViewModel) {
-    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
-    var list by rememberSaveable { mutableStateOf<SongList?>(null) }
+    val nav = vm.nav
     val scope = rememberCoroutineScope()
     val track = vm.current
     val accent = vm.cover?.takeIf { track != null }?.let { Color(it.accent) } ?: Color.White
@@ -151,13 +145,24 @@ private fun Main(vm: PlayerViewModel) {
     val bottom = PaddingValues(bottom = bars + NAV + (if (track != null) MINI + GAP * 2 else GAP) + 8.dp)
 
     // 0 = mini player, 1 = full player. Both are one piece: the mini rides on the top edge of the panel.
-    val sheet = remember { Animatable(0f) }
+    val sheet = remember { Animatable(if (nav.overlay != Overlay.NONE) 1f else 0f) }
     val open by remember { derivedStateOf { sheet.value > .001f } }
     val full by remember { derivedStateOf { sheet.value >= 1f } }
     fun move(to: Float) = scope.launch { sheet.animateTo(to, tween(360, easing = EASE)) }
+    LaunchedEffect(nav.closePlayer) {
+        if (nav.closePlayer) {
+            nav.closePlayer = false
+            move(0f)
+        }
+    }
 
-    BackHandler(!open && (list != null || tab != Tab.HOME)) { if (list != null) list = null else tab = Tab.HOME }
+    BackHandler(!open && (nav.stack.isNotEmpty() || nav.tab != Tab.HOME)) { nav.back() }
     BackHandler(open) { move(0f) }
+
+    val catalog = vm.catalog
+    val ui = remember(catalog, accent, track?.key, vm.playing, bottom) {
+        catalog?.let { Ui(vm, it, accent, NowPlaying(track?.key, vm.playing, accent), bottom) }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val travel = with(LocalDensity.current) { (maxHeight - bars - NAV - GAP - MINI).toPx() }
@@ -169,22 +174,16 @@ private fun Main(vm: PlayerViewModel) {
             }
         )
 
-        val l = list
-        when {
-            l != null -> SongsScreen(vm, l, accent, bottom)
-            tab == Tab.HOME -> HomeScreen(vm, accent, bottom) { list = it }
-            tab == Tab.SEARCH -> SearchScreen(vm, accent, bottom)
-            else -> LibraryScreen(vm, accent, bottom) { list = it }
-        }
+        if (ui != null) Pages(ui)
 
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Background).padding(bottom = bars).height(NAV),
             Arrangement.SpaceAround, Alignment.CenterVertically
         ) {
             Tab.entries.forEach { t ->
-                val on = t == tab
+                val on = t == nav.tab
                 Column(
-                    Modifier.weight(1f).tap { tab = t; list = null }.height(NAV),
+                    Modifier.weight(1f).tap { nav.go(t) }.height(NAV),
                     Arrangement.Center, Alignment.CenterHorizontally
                 ) {
                     Icon(t.icon, if (on) accent else Soft, size = 25.dp)
@@ -211,6 +210,49 @@ private fun Main(vm: PlayerViewModel) {
                     alpha = (1 - sheet.value * 3f).coerceIn(0f, 1f)
                 }.then(drag)
             ) { MiniPlayer(vm, track) { move(1f) } }
+
+            Overlays(vm, track)
+        }
+
+        if (ui != null) {
+            nav.draft?.let { d -> key(d) { SmartEditor(ui, d) } }
+            Sheets(ui)
+        }
+    }
+}
+
+/** Shows the page on top and remembers how far the ones below were scrolled. */
+@Composable
+private fun Pages(ui: Ui) {
+    val nav = ui.nav
+    val holder = rememberSaveableStateHolder()
+    val keys = listOf(nav.tab.name) + nav.stack.mapIndexed { i, s -> "${nav.tab}/$i/$s" }
+    val before = remember { ArrayList<String>() }
+    LaunchedEffect(keys) {
+        before.filter { it !in keys && '/' in it }.forEach(holder::removeState)
+        before.clear()
+        before.addAll(keys)
+    }
+    holder.SaveableStateProvider(keys.last()) {
+        when (val s = nav.stack.lastOrNull()) {
+            null -> when (nav.tab) {
+                Tab.HOME -> HomeScreen(ui)
+                Tab.SEARCH -> SearchScreen(ui)
+                Tab.LIBRARY -> LibraryScreen(ui)
+            }
+            is Screen.Songs -> SongsScreen(ui, s.list)
+            is Screen.Albums -> AlbumsScreen(ui, s.singles)
+            Screen.Artists -> ArtistsScreen(ui)
+            Screen.Genres -> GenresScreen(ui)
+            Screen.Playlists -> PlaylistsScreen(ui)
+            is Screen.AlbumPage -> AlbumPage(ui, s.id)
+            is Screen.ArtistPage -> ArtistPage(ui, s.name)
+            is Screen.GenrePage -> GenrePage(ui, s.name)
+            is Screen.QualityPage -> QualityPage(ui, s.quality)
+            is Screen.BpmPage -> BpmPage(ui, s.bpm)
+            is Screen.PlaylistPage -> PlaylistPage(ui, s.id)
+            is Screen.SmartPage -> SmartPage(ui, s.id)
+            Screen.SettingsPage -> SettingsScreen(ui)
         }
     }
 }

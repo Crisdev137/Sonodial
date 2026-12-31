@@ -17,7 +17,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "2.0-etapa1"
+        versionName = "2.0-etapa2"
         resourceConfigurations += listOf("en", "es")
     }
 

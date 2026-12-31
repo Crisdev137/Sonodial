@@ -23,18 +23,20 @@ class Cover(val image: ImageBitmap?, val blurred: ImageBitmap?, val accent: Int,
 
 object Art {
     private const val THUMB = 192
-    private val thumbs = object : LruCache<Long, ImageBitmap>(24 * 1024) {
+    private const val CARD = 480
+    private val thumbs = object : LruCache<Long, ImageBitmap>((Runtime.getRuntime().maxMemory() / 1024 / 5).toInt().coerceIn(16 * 1024, 64 * 1024)) {
         override fun sizeOf(key: Long, value: ImageBitmap) = value.width * value.height * 4 / 1024
     }
-    private val covers = LruCache<Long, Cover>(4)
+    private val covers = LruCache<Long, Cover>(8)
     private val missing = HashSet<Long>()
     private val gate = Semaphore(4)
 
-    fun cachedThumb(t: Track): ImageBitmap? = thumbs.get(t.id)
+    private fun slot(t: Track, card: Boolean) = t.id * 2 + if (card) 1 else 0
+    fun cachedThumb(t: Track, card: Boolean): ImageBitmap? = thumbs.get(slot(t, card))
     fun hasNone(t: Track): Boolean = synchronized(missing) { t.id in missing }
     fun cachedCover(t: Track): Cover? = covers.get(t.id)
 
-    fun albumUri(t: Track): Uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), t.albumId)
+    fun albumUri(t: Track): Uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), t.artId)
 
     fun clear() {
         thumbs.evictAll()
@@ -42,13 +44,13 @@ object Art {
         synchronized(missing) { missing.clear() }
     }
 
-    suspend fun thumb(context: Context, t: Track): ImageBitmap? {
-        thumbs.get(t.id)?.let { return it }
+    suspend fun thumb(context: Context, t: Track, card: Boolean): ImageBitmap? {
+        thumbs.get(slot(t, card))?.let { return it }
         if (hasNone(t)) return null
         return withContext(Dispatchers.IO) {
             gate.withPermit {
-                val b = small(context, t, THUMB)?.asImageBitmap()
-                if (b != null) thumbs.put(t.id, b) else synchronized(missing) { missing.add(t.id) }
+                val b = small(context, t, if (card) CARD else THUMB)?.asImageBitmap()
+                if (b != null) thumbs.put(slot(t, card), b) else synchronized(missing) { missing.add(t.id) }
                 b
             }
         }
@@ -75,7 +77,7 @@ object Art {
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(context, t.uri)
-            r.embeddedPicture?.let { decode(it, 1080) }
+            r.embeddedPicture?.let { decode(it, 720) }
         } catch (e: Exception) {
             null
         } finally {

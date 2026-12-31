@@ -81,25 +81,33 @@ fun MiniPlayer(vm: PlayerViewModel, track: Track, modifier: Modifier = Modifier,
     }
 }
 
+/** The cover, blurred, behind the player, the queue and the lyrics. */
+@Composable
+fun Backdrop(cover: Cover?, track: Track, extra: Float = 0f) {
+    Crossfade(cover, animationSpec = tween(350), label = "backdrop") { c ->
+        val b = c?.blurred
+        if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High)
+        else {
+            val p = Color(paletteFor(track.title))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p, mix(p, Color.Black, .55f)))))
+        }
+    }
+    // Keeps white text readable on any cover: the brighter it is, the more it is dimmed.
+    val dim = ((cover?.brightness ?: 0f) - .45f).coerceAtLeast(0f) * .6f + extra
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(Color.Black.copy(alpha = (.2f + dim * .6f).coerceAtMost(1f)), Color.Black.copy(alpha = (.4f + dim).coerceAtMost(1f)), Color.Black.copy(alpha = (.65f + dim * .5f).coerceAtMost(1f)))
+            )
+        )
+    )
+}
+
 @Composable
 fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
     val cover = vm.cover
     BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
-        Crossfade(cover, animationSpec = tween(350), label = "backdrop") { c ->
-            val b = c?.blurred
-            if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High)
-            else {
-                val p = Color(paletteFor(track.title))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p, mix(p, Color.Black, .55f)))))
-            }
-        }
-        // Keeps white text readable on any cover: the brighter it is, the more it is dimmed.
-        val dim = ((cover?.brightness ?: 0f) - .45f).coerceAtLeast(0f) * .6f
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = .2f + dim * .6f), Color.Black.copy(alpha = .4f + dim), Color.Black.copy(alpha = .65f + dim * .5f)))
-            )
-        )
+        Backdrop(cover, track)
 
         val art: Dp = minOf(maxWidth - 40.dp, maxHeight * .44f)
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -120,8 +128,9 @@ fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
                     if (vm.failed) Label(stringResource(R.string.cant_play), size = 16.sp, color = Color(0xB3FFFFFF))
                     else if (track.album.isNotEmpty()) Label(track.album, size = 16.sp, color = Color(0xB3FFFFFF))
                 }
-                Spacer(Modifier.width(12.dp))
-                LikeButton(track.id in vm.likes) { vm.setLiked(track.id, it) }
+                Spacer(Modifier.width(8.dp))
+                IconButton(Icons.plusCircle, stringResource(R.string.add_to_playlist), size = 26.dp) { vm.nav.sheet = Sheet.AddTo(listOf(track)) }
+                LikeButton(track.key in Store.likes) { Store.setLiked(track.key, it) }
             }
             Spacer(Modifier.weight(.7f))
             Seek(vm, track, visible)
@@ -138,7 +147,16 @@ fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
                 Icon(Icons.volumeHigh, Color(0x99FFFFFF), size = 18.dp)
             }
             Spacer(Modifier.weight(.4f))
-            IconButton(Icons.shuffle, stringResource(R.string.shuffle), if (vm.shuffle) LikeGreen else Color(0xCCFFFFFF), box = 48.dp) { vm.toggleShuffle() }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) {
+                val soft = Color(0xD9FFFFFF)
+                IconButton(Icons.timer, stringResource(R.string.timer), if (Sleep.endsAt != null) LikeGreen else soft, box = 48.dp) { vm.nav.sheet = Sheet.Timer }
+                IconButton(Icons.shuffle, stringResource(R.string.shuffle), if (Store.shuffle) LikeGreen else soft, box = 48.dp) { vm.toggleShuffle() }
+                IconButton(Icons.queue, stringResource(R.string.queue), soft, box = 48.dp) { vm.nav.overlay = Overlay.QUEUE }
+                IconButton(Icons.lyrics, stringResource(R.string.lyrics), soft, box = 48.dp) {
+                    vm.loadLyrics()
+                    vm.nav.overlay = Overlay.LYRICS
+                }
+            }
             Spacer(Modifier.height(14.dp))
         }
     }
@@ -167,20 +185,12 @@ private fun Seek(vm: PlayerViewModel, track: Track, visible: Boolean) {
         }
         Box(Modifier.fillMaxWidth()) {
             Label(clock((shown * total).toLong()), Modifier.align(Alignment.TopStart), 13.sp, color = Soft, numbers = true)
-            vm.quality?.let { q ->
+            track.quality?.let { q ->
                 Row(Modifier.align(Alignment.TopCenter).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.of(q), Color.White, size = 13.dp)
                     Spacer(Modifier.width(5.dp))
                     Label(
-                        stringResource(
-                            when (q) {
-                                Quality.LOW -> R.string.q_low
-                                Quality.STANDARD -> R.string.q_std
-                                Quality.HIGH -> R.string.q_high
-                                Quality.HIFI -> R.string.q_hifi
-                                Quality.HIRES -> R.string.q_hires
-                            }
-                        ), size = 11.sp, weight = FontWeight.SemiBold
+                        qualityName(q), size = 11.sp, weight = FontWeight.SemiBold
                     )
                 }
             }
@@ -191,7 +201,7 @@ private fun Seek(vm: PlayerViewModel, track: Track, visible: Boolean) {
 
 /** The thin line with a white circle used for the progress and the volume. */
 @Composable
-private fun Line(
+fun Line(
     value: Float, label: String, modifier: Modifier, thumb: Dp = 22.dp, onlyFromThumb: Boolean = false,
     onChange: (Float) -> Unit, onDone: (Float) -> Unit = {}
 ) {

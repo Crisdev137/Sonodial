@@ -50,6 +50,34 @@ def tap(t, wait=1.5, last=False):
     time.sleep(wait)
 
 
+def swipe(up=True, wait=.8):
+    a, b = (H*3//4, H*2//5) if up else (H*2//5, H*3//4)
+    sh(f"input swipe {W//2} {a} {W//2} {b} 500"); time.sleep(wait)
+
+
+def reach(t, n=14):
+    """Baja por la pantalla hasta que se vea."""
+    for _ in range(n):
+        b = find(t)
+        if b and b[1] > 0 and b[3] < H*82//100:
+            return b
+        swipe()
+    return find(t)
+
+
+def back(wait=1.2):
+    sh("input keyevent 4"); time.sleep(wait)
+
+
+def has(*names):
+    seen = [x for n in nodes() for x in n[:2] if x]
+    return all(any(t in x for x in seen) for t in names)
+
+
+def hold(b, x, y, ms):
+    sh(f"input swipe {(b[0]+b[2])//2} {(b[1]+b[3])//2} {x} {y} {ms}")
+
+
 def check(name, good, extra=""):
     print(("OK    " if good else "FALLA ") + name, extra)
     if not good:
@@ -67,6 +95,7 @@ def state():
 W, H = map(int, re.search(r"(\d+)x(\d+)", sh("wm size"))[0].split("x"))
 sh("settings put system system_locales es-MX")
 print(adb("install", "-r", sys.argv[1]))
+sh("settings put global window_animation_scale 0")
 sh(f"cmd locale set-app-locales {PKG} --locales es-MX")
 adb("logcat", "-c")
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(4)
@@ -76,10 +105,11 @@ perm = "READ_MEDIA_AUDIO" if sdk >= 33 else "READ_EXTERNAL_STORAGE"
 sh(f"pm grant {PKG} android.permission.{perm}")
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(5)
 shot("02-inicio")
+tap("Biblioteca"); tap("Todas las canciones", 2)
 home = [n[0] for n in nodes()]
 check("encuentra la musica sola", "Ceniza Dulce" in home, str(home)[:300])
 check("oculta los audios cortos", "Clip Corto" not in home)
-tap("Biblioteca"); tap("Todas las canciones", 2); tap("Vidrio Negro", 4)
+tap("Vidrio Negro", 4)
 st = state(); check("suena", st[0] == "3", str(st)); shot("03-sonando")
 sh("svc power stayon true"); sh("cmd statusbar expand-notifications"); time.sleep(2); shot("04-notificacion"); sh("cmd statusbar collapse"); time.sleep(1)
 # abrir el reproductor tocando el mini
@@ -126,6 +156,89 @@ sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(2); sh("input keyevent 4")
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(1); tap("Inicio", 1, last=True)
 adb("push", "musica/99.mp3", "/sdcard/Music/99.mp3"); sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/99.mp3"); time.sleep(8)
 check("agrega sola la musica nueva", find("Recien Llegada") is not None); shot("18-nueva")
+
+# ---- Etapa 2: lo que tenia la app web
+sh("input keyevent 4"); time.sleep(1); tap("Inicio", 2, last=True)
+for _ in range(6): swipe(False, .3)
+shot("20-inicio"); order = []
+for _ in range(12):
+    for n in nodes():
+        if n[0] and n[0] not in order: order.append(n[0])
+    if len(order) and "Canción del día" in order: break
+    swipe(); shot(f"21-inicio-{_}")
+print("INICIO", order)
+for t in ["Géneros", "Añadido recientemente", "Sencillos y EPs", "Álbumes", "Artistas", "Playlists", "Calidad de audio", "BPM", "Canción del día", "Hi-Res", "140", "Nueva playlist"]:
+    check("inicio muestra " + t, t in order)
+b = find("Analizar BPM")
+if not b:
+    for _ in range(4):
+        swipe(False)
+        b = find("Analizar BPM")
+        if b: break
+if b:
+    tap("Analizar BPM", 14); check("analiza el BPM del bombo a 128", has("128"), ""); shot("22-bpm")
+else: check("boton Analizar BPM", False)
+
+tap("Biblioteca", 1.5, last=True)
+tap("Álbumes", 1.5); shot("30-albumes"); check("albumes", has("Fondo Azul", "Bruma") and not has("Placas"))
+tap("Fondo Azul", 2); shot("31-album"); check("pagina del album", has("Álbum (2024)", "Ceniza Dulce", "Mareal")); tap("Mareal", 2); shot("32-artista")
+check("pagina del artista", has("Discografía", "3 canciones") or has("Discografía", "2 canciones")); back(); back(); back()
+tap("Sencillos y EPs", 1.5); shot("33-sencillos"); tap("Placas", 2)
+n = [x[0] for x in nodes() if x[0] in ("Sierra Baja", "Voltaje Lento")]; check("el album va en orden de pista", n[:2] == ["Sierra Baja", "Voltaje Lento"], str(n)); back(); back()
+tap("Artistas", 1.5); shot("34-artistas"); back()
+tap("Géneros", 1.5); shot("35-generos"); tap("Dubstep", 2); shot("36-genero"); check("genero", has("3 canciones", "Vidrio Negro")); back(); back()
+
+# menu de cancion, playlist nueva
+tap("Todas las canciones", 2); tap("Opciones de Kilómetro Cero", 1.5); shot("40-menu")
+check("menu de la cancion", has("Reproducir siguiente", "Agregar a una playlist", "Editar información", "Ir al álbum", "Quitar de la biblioteca"))
+tap("Agregar a una playlist", 1.2); shot("41-guardada-en"); tap("Nueva playlist", 1.5); sh("input text Ruta%sNocturna"); time.sleep(1); shot("42-nombre"); tap("Crear", 2)
+tap("Opciones de Ceniza Dulce", 1.5); tap("Reproducir siguiente", 1.5)
+tap("Opciones de Ceniza Dulce", 1.5); tap("Editar información", 1.5); shot("43-editar"); back(); back(1) if has("Guardar") else None
+tap("Opciones de Ceniza Dulce", 1.5); tap("Información del archivo", 1.5); shot("44-info"); check("informacion del archivo", has("124", "Electro")); back()
+back(); tap("Playlists", 1.5, last=True); shot("45-playlists"); check("playlist creada", has("Ruta Nocturna", "1 canción"))
+tap("Ruta Nocturna", 1.5); shot("46-playlist"); back()
+
+# playlist inteligente
+tap("Nueva playlist inteligente", 2); shot("50-editor"); tap("Agregar regla", 1.5); shot("51-reglas"); tap("BPM", 1.5, last=True); shot("52-bpm")
+check("cuenta canciones con BPM de 120 a 140", has("canciones cumplen")); tap("Listo", 1.2); tap("Agregar regla", 1.5); tap("Género", 1.5, last=True); tap("Dubstep", 1); shot("53-genero"); tap("Listo", 1.2); shot("54-editor")
+check("dos reglas: 3 canciones", has("3 canciones cumplen")); tap("Crear", 2.5); shot("55-inteligente"); check("playlist inteligente", has("Vidrio Negro", "Sierra Baja") and not has("Tierra Roja")); back(); shot("56-playlists"); back()
+
+# reproductor: cola, letra, temporizador, agregar
+tap("Todas las canciones", 2); tap("Vidrio Negro", 3); tap("Vidrio Negro", 2, last=True); shot("60-reproductor")
+if find("Cola de reproducción"):
+    tap("Letra", 3); shot("61-letra"); check("letra del archivo", has("Primera línea de prueba", "Tercera"))
+    tap("Cuarta línea", 1.5); pos = sh("dumpsys media_session"); i0 = pos.find(PKG); m = re.search(r"position=(\d+)", pos[i0:]); check("tocar una linea salta ahi", m and 29000 <= int(m[1]) < 36000, m and m[1]); back()
+    tap("Aleatorio", 1, last=True) if False else None
+    tap("Cola de reproducción", 2); shot("62-cola")
+    q = [x[1] for x in nodes() if x[1].startswith("Mover ")]; print("COLA", q)
+    if len(q) >= 2:
+        b1 = find(q[0]); b2 = find(q[1]); hold(b1, (b1[0]+b1[2])//2, (b2[1]+b2[3])//2 + 12, 1200); time.sleep(1.5)
+        q2 = [x[1] for x in nodes() if x[1].startswith("Mover ")]; check("reordenar la cola", q2[:2] == [q[1], q[0]], str(q2)); shot("63-cola-movida")
+        tap(q2[0].replace("Mover ", "Quitar ") + " de la cola", 1.5); q3 = [x[1] for x in nodes() if x[1].startswith("Mover ")]; check("quitar de la cola", q3[0] == q2[1], str(q3))
+        tap("Siguiente", 1.5, last=True) if False else None
+    back(); check("atras cierra solo la cola", find("Volumen") is not None)
+    tap("Temporizador", 1.5); shot("64-temporizador"); tap("5 minutos", 1.2); tap("Temporizador", 1.5); check("temporizador", has("Se detiene en 4:")); tap("Desactivar temporizador", 1)
+    tap("Agregar a una playlist", 1.5, last=True); shot("65-agregar"); check("hoja Guardada en", has("Guardada en", "Ruta Nocturna")); tap("Ruta Nocturna", 1); back(); back()
+else: check("botones del reproductor", False)
+back()
+
+# ajustes y respaldo de la app web
+tap("Inicio", 1.5, last=True)
+for _ in range(9): swipe(False, .3)
+tap("Ajustes", 1.5); shot("70-ajustes"); reach("Importar respaldo"); shot("71-ajustes"); tap("Importar respaldo", 4); shot("72-elegir")
+if not find("respaldo.json"):
+    tap("Show roots", 1.5) if find("Show roots") else (tap("Mostrar raíces", 1.5) if find("Mostrar raíces") else None)
+    for t in ("Downloads", "Descargas"):
+        if find(t): tap(t, 2); break
+    shot("73-elegir")
+if find("respaldo.json"):
+    tap("respaldo.json", 3); shot("74-respaldo"); check("importa el respaldo de la web", has("Me gusta agregados: 1. Canciones en playlists: 1.")); tap("Entendido", 1.5)
+else: check("elegir el respaldo", False, str([n[:2] for n in nodes()])[:500])
+tap("Biblioteca", 1.5, last=True); tap("Tus me gusta", 1.5); check("me gusta del respaldo", has("Kilómetro Cero")); back()
+
+# cerrar la app y volver: todo sigue
+sh(f"am force-stop {PKG}"); sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(5); tap("Biblioteca", 1.5, last=True); tap("Playlists", 1.5); shot("80-despues")
+check("todo sigue al volver a abrir", has("Ruta Nocturna", "De La Web", "Playlists inteligentes"))
 print(sh(f"dumpsys gfxinfo {PKG} | head -24")); print(sh(f"dumpsys meminfo {PKG} | grep -i 'TOTAL'"))
 log = adb("logcat", "-d"); open(f"{OUT}/log.txt", "w").write(log)
 crash = "FATAL EXCEPTION" in log and PKG in log[log.find("FATAL EXCEPTION"):log.find("FATAL EXCEPTION")+400]

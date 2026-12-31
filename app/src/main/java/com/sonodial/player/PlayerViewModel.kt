@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.database.ContentObserver
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -26,24 +27,33 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+sealed interface LyricsState {
+    data object Loading : LyricsState
+    data object Searching : LyricsState
+    data object None : LyricsState
+    data object NoAnswer : LyricsState
+    class Ready(val lyrics: Lyrics) : LyricsState
+}
 
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("sonodial", Context.MODE_PRIVATE)
     private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val nav = Navigation()
 
-    var tracks by mutableStateOf<List<Track>?>(null); private set
-    var likes by mutableStateOf(readIds("likes")); private set
-    var recent by mutableStateOf(readIds("recent")); private set
+    var catalog by mutableStateOf<Catalog?>(null); private set
     var current by mutableStateOf<Track?>(null); private set
     var cover by mutableStateOf<Cover?>(null); private set
-    var quality by mutableStateOf<Quality?>(null); private set
     var playing by mutableStateOf(false); private set
-    var shuffle by mutableStateOf(prefs.getBoolean("shuffle", false)); private set
     var failed by mutableStateOf(false); private set
     var volume by mutableFloatStateOf(readVolume()); private set
+    var queue by mutableStateOf(emptyList<Track?>()); private set
+    var queueIndex by mutableStateOf(0); private set
+    var lyrics by mutableStateOf<LyricsState>(LyricsState.None); private set
+    private var lyricsKey: String? = null
 
-    private var byId = emptyMap<Long, Track>()
     private var controller: MediaController? = null
+    private var raw = emptyList<Track>()
     private var scanJob: Job? = null
     private var watching = false
 
@@ -51,7 +61,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var base = emptyList<Track>()
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = sync(player)
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) syncQueue(player)
+            sync(player)
+        }
 
         override fun onPlayerError(error: PlaybackException) {
             failed = true
@@ -69,17 +82,29 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        Store.init(app)
         app.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
         viewModelScope.launch {
             val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
             controller = MediaController.Builder(app, token).buildAsync().await().also { it.addListener(listener) }
-            controller?.let(::sync)
+            controller?.let { syncQueue(it); sync(it) }
         }
     }
 
     private fun sync(p: Player) {
         playing = p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
         syncCurrent()
+    }
+
+    private fun syncQueue(p: Player) {
+        val c = catalog ?: return
+        val now = p.currentMediaItemIndex
+        val list = (0 until p.mediaItemCount).map { c.byKey[p.getMediaItemAt(it).mediaId] }
+        // Songs that were deleted or hidden leave the queue; the one playing is allowed to finish.
+        val gone = list.indices.lastOrNull { list[it] == null && it != now }
+        if (gone != null) return p.removeMediaItem(gone)
+        queue = list
+        queueIndex = now
     }
 
     /** Call once the permission is granted. */
@@ -91,78 +116,99 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         rescan(0)
     }
 
-    private fun rescan(wait: Long) {
+    fun rescan(wait: Long = 0) {
         scanJob?.cancel()
         scanJob = viewModelScope.launch {
             delay(wait)
             val found = try {
-                Library.scan(getApplication())
+                Library.scan(getApplication(), Store.filter)
             } catch (e: SecurityException) {
                 return@launch
             }
-            if (found != tracks) {
-                if (tracks != null) Art.clear()
-                byId = found.associateBy { it.id }
-                tracks = found
-                syncCurrent()
+            if (found != raw || catalog == null) {
+                if (catalog != null) Art.clear()
+                publish(found)
+            }
+            Library.index(getApplication(), found) { publish(it) }
+        }
+    }
+
+    private suspend fun publish(list: List<Track>) {
+        raw = list
+        val edits = Store.edits
+        val hidden = Store.hidden
+        val beats = Store.beats
+        catalog = withContext(Dispatchers.Default) { Catalog.of(withChanges(list, edits, hidden, beats)) }
+        controller?.let(::syncQueue)
+        syncCurrent()
+    }
+
+    /** Shows again what the person just changed. */
+    fun refresh() = viewModelScope.launch { publish(raw) }
+
+    // BPM of the songs that do not say it: one at a time, and only when asked.
+    var analyzing by mutableStateOf<Pair<Int, Int>?>(null); private set
+    private var analysis: Job? = null
+
+    fun withoutBpm() = catalog?.tracks.orEmpty().filter { it.tags != null && it.bpm == 0 && it.key !in Store.beats }
+
+    fun analyzeBpm() {
+        if (analyzing != null) {
+            analysis?.cancel()
+            return
+        }
+        val todo = withoutBpm()
+        if (todo.isEmpty()) return
+        analyzing = 0 to todo.size
+        analysis = viewModelScope.launch {
+            val found = HashMap<String, Int>()
+            try {
+                todo.forEachIndexed { i, t ->
+                    found[t.key] = withTimeoutOrNull(30_000) { BpmScan.of(getApplication(), t) } ?: 0
+                    analyzing = i + 1 to todo.size
+                }
+            } finally {
+                analyzing = null
+                if (found.isNotEmpty()) {
+                    Store.keepBeats(found)
+                    refresh()
+                }
             }
         }
     }
 
     private fun syncCurrent() {
-        val t = controller?.currentMediaItem?.mediaId?.toLongOrNull()?.let { byId[it] }
+        val t = controller?.currentMediaItem?.mediaId?.let { catalog?.byKey?.get(it) }
         if (t == current) return
+        val same = t != null && t.id == current?.id
         current = t
+        if (same) return
         if (t == null) {
             cover = null
-            quality = null
             return
         }
         failed = false
-        remember(t.id)
-        quality = qualityOf(t.lossless, kbps(t.size, t.durationMs))
         Art.cachedCover(t)?.let { cover = it }
         viewModelScope.launch {
             val c = Art.cover(getApplication(), t)
-            if (current == t) cover = c
-            if (t.lossless) {
-                val h = header(t)
-                val q = qualityOf(true, 0, h?.bits ?: 0, h?.sampleRate ?: 0)
-                if (current == t) quality = q
-            }
+            if (current?.id == t.id) cover = c
         }
+        if (nav.overlay == Overlay.LYRICS) loadLyrics()
     }
 
-    private suspend fun header(t: Track): AudioInfo? = withContext(Dispatchers.IO) {
-        try {
-            getApplication<Application>().contentResolver.openInputStream(t.uri)?.use { s ->
-                val b = ByteArray(64 * 1024)
-                var n = 0
-                while (n < b.size) {
-                    val r = s.read(b, n, b.size - n)
-                    if (r < 0) break
-                    n += r
-                }
-                readHeader(b.copyOf(n))
-            }
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    fun play(list: List<Track>, index: Int, shuffled: Boolean = shuffle) {
+    fun play(list: List<Track>, index: Int, shuffled: Boolean = Store.shuffle) {
         val c = controller ?: return
         if (index !in list.indices) return
-        keepShuffle(shuffled)
+        Store.keepShuffle(shuffled)
         base = list
-        val queue = if (shuffled) listOf(list[index]) + others(list, index).shuffled() else list
-        c.setMediaItems(queue.map(::item), if (shuffled) 0 else index, 0)
+        val order = if (shuffled) listOf(list[index]) + others(list, index).shuffled() else list
+        c.setMediaItems(order.map(::item), if (shuffled) 0 else index, 0)
         c.prepare()
         c.play()
     }
 
     private fun item(t: Track): MediaItem = MediaItem.Builder()
-        .setMediaId(t.id.toString())
+        .setMediaId(t.key)
         .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(t.uri).build())
         .setMediaMetadata(
             MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist.ifEmpty { null }).setAlbumTitle(t.album.ifEmpty { null })
@@ -181,46 +227,115 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun next() { controller?.seekToNext() }
     fun previous() { controller?.seekToPrevious() }
+    fun seek(ms: Long) { controller?.seekTo(ms) }
+    val position: Long get() = controller?.currentPosition ?: 0
+    val duration: Long get() = controller?.duration?.takeIf { it > 0 } ?: current?.durationMs ?: 0
+
+    fun playNext(t: Track) = playNext(listOf(t))
+
+    fun playNext(list: List<Track>) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return play(list, 0, false)
+        c.addMediaItems(c.currentMediaItemIndex + 1, list.map(::item))
+    }
+
+    /** Positions are counted from the song that comes right after the current one. */
+    fun playUpNext(i: Int) { controller?.let { it.seekToDefaultPosition(queueIndex + 1 + i); it.play() } }
+    fun removeUpNext(i: Int) { controller?.removeMediaItem(queueIndex + 1 + i) }
+    fun moveUpNext(from: Int, to: Int) { if (from != to) controller?.moveMediaItem(queueIndex + 1 + from, queueIndex + 1 + to) }
 
     /** Reorders the queue around the song that is playing, without cutting it. */
     fun toggleShuffle() {
-        keepShuffle(!shuffle)
+        Store.keepShuffle(!Store.shuffle)
         val c = controller ?: return
         val now = current ?: return
         val at = c.currentMediaItemIndex
         val count = c.mediaItemCount
-        if (base.none { it.id == now.id }) base = (0 until count).mapNotNull { byId[c.getMediaItemAt(it).mediaId.toLongOrNull()] }
-        val i = base.indexOfFirst { it.id == now.id }
+        if (base.none { it.key == now.key }) base = queue.filterNotNull()
+        val i = base.indexOfFirst { it.key == now.key }
         if (i < 0) return
         if (at + 1 < count) c.removeMediaItems(at + 1, count)
         if (at > 0) c.removeMediaItems(0, at)
-        if (shuffle) c.addMediaItems(others(base, i).shuffled().map(::item)) else {
+        if (Store.shuffle) c.addMediaItems(others(base, i).shuffled().map(::item)) else {
             c.addMediaItems(base.drop(i + 1).map(::item))
             c.addMediaItems(0, base.take(i).map(::item))
         }
     }
 
     private fun others(list: List<Track>, index: Int) = list.filterIndexed { i, _ -> i != index }
-    private fun keepShuffle(on: Boolean) {
-        shuffle = on
-        prefs.edit().putBoolean("shuffle", on).apply()
+
+    fun pick(keys: List<String>): List<Track> = catalog?.let { c -> keys.mapNotNull { c.byKey[it] } }.orEmpty()
+
+    fun find(p: SmartPlaylist): List<Track> {
+        val liked = Store.likes.toHashSet()
+        val plays = Store.plays
+        return p.find(catalog?.tracks.orEmpty(), { plays[it.key] ?: 0 }, { it.key in liked }, System.currentTimeMillis() / 1000)
     }
 
-    fun seek(ms: Long) { controller?.seekTo(ms) }
-    val position: Long get() = controller?.currentPosition ?: 0
-    val duration: Long get() = controller?.duration?.takeIf { it > 0 } ?: current?.durationMs ?: 0
-
-    fun setLiked(id: Long, on: Boolean) {
-        likes = if (on) listOf(id) + likes.filter { it != id } else likes.filter { it != id }
-        saveIds("likes", likes)
+    fun loadLyrics() {
+        val t = current ?: return
+        if (lyricsKey == t.key && lyrics is LyricsState.Ready) return
+        lyricsKey = t.key
+        lyrics = LyricsState.Loading
+        viewModelScope.launch {
+            val l = LyricsRepo.local(getApplication(), t)
+            if (lyricsKey != t.key) return@launch
+            if (l != null) lyrics = LyricsState.Ready(l)
+            else if (Store.autoLyrics && LyricsRepo.online(getApplication())) searchLyrics()
+            else lyrics = LyricsState.None
+        }
     }
 
-    private fun remember(id: Long) {
-        recent = (listOf(id) + recent.filter { it != id }).take(30)
-        saveIds("recent", recent)
+    /** If the service does not answer, searching becomes manual until one search works. */
+    fun searchLyrics() {
+        val t = current ?: return
+        lyricsKey = t.key
+        lyrics = LyricsState.Searching
+        viewModelScope.launch {
+            val r = LyricsRepo.search(getApplication(), t)
+            Store.keepAutoLyrics(r !is LyricsRepo.NoAnswer)
+            if (lyricsKey == t.key) lyrics = when (r) {
+                is LyricsRepo.Found -> LyricsState.Ready(r.lyrics)
+                LyricsRepo.None -> LyricsState.None
+                LyricsRepo.NoAnswer -> LyricsState.NoAnswer
+            }
+        }
     }
 
-    fun pick(ids: List<Long>): List<Track> = if (tracks == null) emptyList() else ids.mapNotNull { byId[it] }
+    fun saveInfo(t: Track, e: Edit?) {
+        Store.edit(t.key, e)
+        refresh()
+    }
+
+    fun hide(t: Track) {
+        Store.hide(t.key)
+        refresh()
+    }
+
+    fun exportBackup(to: Uri, done: (Boolean) -> Unit) = viewModelScope.launch {
+        val text = Store.backup()
+        done(withContext(Dispatchers.IO) {
+            try {
+                getApplication<Application>().contentResolver.openOutputStream(to, "wt")?.use { it.write(text.toByteArray()) } != null
+            } catch (e: Exception) {
+                false
+            }
+        })
+    }
+
+    fun importBackup(from: Uri, done: (Store.Restored?) -> Unit) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        val text = withContext(Dispatchers.IO) {
+            try {
+                app.contentResolver.openInputStream(from)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            } catch (e: Exception) {
+                null
+            }
+        }
+        val c = catalog
+        done(if (text == null || c == null) null else Store.restore(text, { it in c.byKey }, { k, l -> LyricsRepo.save(app, k, l) }))
+        refresh()
+    }
 
     fun setPhoneVolume(v: Float) {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -236,9 +351,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         return if (max == 0) 0f else audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
     }
-
-    private fun readIds(key: String) = prefs.getString(key, "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
-    private fun saveIds(key: String, ids: List<Long>) = prefs.edit().putString(key, ids.joinToString(",")).apply()
 
     override fun onCleared() {
         val r = getApplication<Application>().contentResolver

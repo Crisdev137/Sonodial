@@ -2,6 +2,8 @@ package com.sonodial.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -17,10 +19,29 @@ import com.google.common.util.concurrent.ListenableFuture
 /** Keeps the music playing with the screen off and draws the notification and lock screen controls. */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var heard = 0
+    private var counted: String? = null
+
+    /** A song counts as played after 30 seconds of listening. Only runs while music is playing. */
+    private val count = object : Runnable {
+        override fun run() {
+            val p = session?.player ?: return
+            if (!p.isPlaying) return
+            heard += 5
+            val key = p.currentMediaItem?.mediaId
+            if (heard >= 30 && key != null && counted != key) {
+                counted = key
+                Store.addPlay(key)
+            }
+            handler.postDelayed(this, 5000)
+        }
+    }
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        Store.init(this)
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
@@ -33,6 +54,19 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         session = MediaSession.Builder(this, player).setSessionActivity(open).setCallback(Callback()).build()
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                handler.removeCallbacks(count)
+                if (isPlaying) handler.postDelayed(count, 5000)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                heard = 0
+                counted = null
+                mediaItem?.let { Store.played(it.mediaId) }
+            }
+        })
+        Sleep.onEnd = { player.pause() }
     }
 
     private class Callback : MediaSession.Callback {
@@ -52,6 +86,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(count)
+        Sleep.cancel()
+        Sleep.onEnd = {}
         session?.run {
             player.release()
             release()

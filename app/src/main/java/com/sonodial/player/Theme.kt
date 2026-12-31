@@ -1,5 +1,6 @@
 package com.sonodial.player
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -50,3 +51,5 @@ fun Label(
         overflow = TextOverflow.Ellipsis, maxLines = lines
     )
 }
+
+val EASE = CubicBezierEasing(.22f, .8f, .28f, 1f)
