@@ -155,10 +155,10 @@ check("suena con la pantalla apagada", state()[0] == "3", str(state())); sh("inp
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(2); sh("input keyevent 4"); time.sleep(1); sh("input keyevent 4"); time.sleep(1)
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(1); tap("Inicio", 1, last=True)
 adb("push", "musica/99.mp3", "/sdcard/Music/99.mp3"); sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/99.mp3"); time.sleep(8)
-check("agrega sola la musica nueva", find("Recien Llegada") is not None); shot("18-nueva")
+check("agrega sola la musica nueva", reach("Recien Llegada") is not None); shot("18-nueva")
 
 # ---- Etapa 2: lo que tenia la app web
-sh("input keyevent 4"); time.sleep(1); tap("Inicio", 2, last=True)
+tap("Inicio", 2, last=True)
 for _ in range(6): swipe(False, .3)
 shot("20-inicio"); order = []
 for _ in range(12):

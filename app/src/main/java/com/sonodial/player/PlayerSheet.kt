@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
 fun MiniPlayer(vm: PlayerViewModel, track: Track, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Row(
-        modifier.fillMaxWidth().height(56.dp).clip(shape).background(Color(0xF2131315)).border(1.dp, Outline, shape).tap(onClick = onOpen).padding(start = 17.dp, end = 6.dp),
+        modifier.fillMaxWidth().height(56.dp).clip(shape).background(Color(0xFF161618)).border(1.dp, Outline, shape).tap(onClick = onOpen).padding(start = 17.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
