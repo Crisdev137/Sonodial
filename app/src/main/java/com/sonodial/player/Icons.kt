@@ -1,0 +1,79 @@
+package com.sonodial.player
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** The same drawings the web app uses, as vectors. */
+object Icons {
+    private fun icon(name: String, w: Float = 24f, h: Float = 24f, fill: Boolean = false, stroke: Float = 1.8f, vararg paths: String) =
+        ImageVector.Builder(name, w.dp, h.dp, w, h).apply {
+            for (p in paths) addPath(
+                pathData = addPathNodes(p),
+                fill = if (fill) SolidColor(Color.White) else null,
+                stroke = if (stroke > 0) SolidColor(Color.White) else null,
+                strokeLineWidth = stroke,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            )
+        }.build()
+
+    private const val HEART =
+        "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+
+    val home = icon("home", fill = true, stroke = 0f, paths = arrayOf("M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"))
+    val search = icon("search", paths = arrayOf("M4.5 11a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0", "M16 16l4.5 4.5"))
+    val library = icon("library", fill = true, stroke = 0f, paths = arrayOf(
+        "M3.5 5a1 1 0 0 1 1-1h1.4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-1.4a1 1 0 0 1-1-1z",
+        "M9 5a1 1 0 0 1 1-1h1.4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1z",
+        "M13.7 6.3a1 1 0 0 1 .7-1.2l1.3-.4a1 1 0 0 1 1.2.7l3.8 13.1a1 1 0 0 1-.7 1.2l-1.3.4a1 1 0 0 1-1.2-.7z"))
+    val heart = icon("heart", paths = arrayOf(HEART))
+    val heartFull = icon("heartFull", fill = true, paths = arrayOf(HEART))
+    val note = icon("note", paths = arrayOf("M5 17a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M14 15a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M10 17V5l9-2v12"))
+    val noteFull = icon("noteFull", w = 769f, h = 769f, fill = true, stroke = 0f, paths = arrayOf(NOTE_LEFT, NOTE_RIGHT, NOTE_BODY))
+    val clock = icon("clock", paths = arrayOf("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 7v5l3.5 2"))
+    val chevron = icon("chevron", stroke = 2f, paths = arrayOf("M9 4l8 8-8 8"))
+    val back = icon("back", stroke = 2f, paths = arrayOf("M19 12H5M11 6l-6 6 6 6"))
+    val close = icon("close", paths = arrayOf("M6 6l12 12M18 6L6 18"))
+    val shuffle = icon("shuffle", paths = arrayOf("M3 7h3.5c5 0 6 10 11 10H21M18 14l3 3-3 3M3 17h3.5c1.6 0 2.8-.8 3.8-2M13.7 9c1-1.2 2.3-2 4-2H21M18 4l3 3-3 3"))
+    val play = icon("play", fill = true, stroke = 2.6f, paths = arrayOf("M7 4v16l13-8z"))
+    val pause = icon("pause", fill = true, stroke = 0f, paths = arrayOf("M6 3h2.6a1.4 1.4 0 0 1 1.4 1.4v15.2A1.4 1.4 0 0 1 8.6 21H6a1.4 1.4 0 0 1-1.4-1.4V4.4A1.4 1.4 0 0 1 6 3z", "M15.4 3H18a1.4 1.4 0 0 1 1.4 1.4v15.2A1.4 1.4 0 0 1 18 21h-2.6a1.4 1.4 0 0 1-1.4-1.4V4.4A1.4 1.4 0 0 1 15.4 3z"))
+    val previous = icon("previous", w = 36f, fill = true, stroke = 3f, paths = arrayOf("M17 3.5v17L4.5 12z", "M32 3.5v17L19.5 12z"))
+    val next = icon("next", w = 36f, fill = true, stroke = 3f, paths = arrayOf("M4 3.5v17L16.5 12z", "M19 3.5v17L31.5 12z"))
+    val volumeLow = icon("volumeLow", fill = true, stroke = 0f, paths = arrayOf("M3 9.5v5h4l5 4v-13l-5 4H3z"))
+    val volumeHigh = icon("volumeHigh", stroke = 1.8f, paths = arrayOf("M3 9.5v5h4l5 4v-13l-5 4H3z", "M15.2 8.6a4.8 4.8 0 0 1 0 6.8M17.6 6.2a8.2 8.2 0 0 1 0 11.6"))
+
+    private fun wave(name: String, d: String) = icon(name, w = 16f, h = 16f, stroke = 1.4f, paths = arrayOf(d))
+    private val low = wave("low", "M1.00 2.50H1.88V2.50H2.75V2.50H3.62V2.50H4.50V13.50H5.38V13.50H6.25V13.50H7.12V13.50H8.00V2.50H8.88V2.50H9.75V2.50H10.62V2.50H11.50V13.50H12.38V13.50H13.25V13.50H14.12V13.50H15.00")
+    private val standard = wave("standard", "M1.00 8.00H1.88V2.50H2.75V2.50H3.62V8.00H4.50V8.00H5.38V13.50H6.25V13.50H7.12V8.00H8.00V8.00H8.88V2.50H9.75V2.50H10.62V8.00H11.50V8.00H12.38V13.50H13.25V13.50H14.12V8.00H15.00")
+    private val high = wave("high", "M1.00 6.17H1.70V2.50H2.40V2.50H3.10V2.50H3.80V6.17H4.50V9.83H5.20V13.50H5.90V13.50H6.60V13.50H7.30V9.83H8.00V6.17H8.70V2.50H9.40V2.50H10.10V2.50H10.80V6.17H11.50V9.83H12.20V13.50H12.90V13.50H13.60V13.50H14.30V9.83H15.00")
+    private val hifi = wave("hifi", "M1.00 7.08H1.29V6.17H1.58V4.33H1.88V3.42H2.17V2.50H2.46V2.50H2.75V2.50H3.04V2.50H3.33V3.42H3.62V4.33H3.92V6.17H4.21V7.08H4.50V8.92H4.79V9.83H5.08V11.67H5.38V12.58H5.67V13.50H5.96V13.50H6.25V13.50H6.54V13.50H6.83V12.58H7.13V11.67H7.42V9.83H7.71V8.92H8.00V7.08H8.29V6.17H8.58V4.33H8.88V3.42H9.17V2.50H9.46V2.50H9.75V2.50H10.04V2.50H10.33V3.42H10.62V4.33H10.92V6.17H11.21V7.08H11.50V8.92H11.79V9.83H12.08V11.67H12.38V12.58H12.67V13.50H12.96V13.50H13.25V13.50H13.54V13.50H13.83V12.58H14.12V11.67H14.42V9.83H14.71V8.92H15.00")
+    private val hires = wave("hires", "M1.00 8.00 L1.23 6.86 L1.47 5.76 L1.70 4.77 L1.93 3.91 L2.17 3.24 L2.40 2.77 L2.63 2.53 L2.87 2.53 L3.10 2.77 L3.33 3.24 L3.57 3.91 L3.80 4.77 L4.03 5.76 L4.27 6.86 L4.50 8.00 L4.73 9.14 L4.97 10.24 L5.20 11.23 L5.43 12.09 L5.67 12.76 L5.90 13.23 L6.13 13.47 L6.37 13.47 L6.60 13.23 L6.83 12.76 L7.07 12.09 L7.30 11.23 L7.53 10.24 L7.77 9.14 L8.00 8.00 L8.23 6.86 L8.47 5.76 L8.70 4.77 L8.93 3.91 L9.17 3.24 L9.40 2.77 L9.63 2.53 L9.87 2.53 L10.10 2.77 L10.33 3.24 L10.57 3.91 L10.80 4.77 L11.03 5.76 L11.27 6.86 L11.50 8.00 L11.73 9.14 L11.97 10.24 L12.20 11.23 L12.43 12.09 L12.67 12.76 L12.90 13.23 L13.13 13.47 L13.37 13.47 L13.60 13.23 L13.83 12.76 L14.07 12.09 L14.30 11.23 L14.53 10.24 L14.77 9.14 L15.00 8.00")
+
+    fun of(q: Quality) = when (q) {
+        Quality.LOW -> low
+        Quality.STANDARD -> standard
+        Quality.HIGH -> high
+        Quality.HIFI -> hifi
+        Quality.HIRES -> hires
+    }
+}
+
+private const val NOTE_LEFT = "M232.0 641.4A115.9 70.4 -22 0 1 17.1 728.2A115.9 70.4 -22 0 1 232.0 641.4Z"
+private const val NOTE_RIGHT = "M650.9 516.1A115.9 70.4 -22 0 1 436.0 602.9A115.9 70.4 -22 0 1 650.9 516.1Z"
+private const val NOTE_BODY = "M190.1 143.6A26.8 26.8 0 0 1 209.9 117.7L620.3 6.9A26.8 26.8 0 0 1 654.1 32.8L654.1 532.9L609.0 532.9L609.0 165.3A26.8 26.8 0 0 0 575.2 139.4L255.0 225.8A26.8 26.8 0 0 0 235.2 251.7L235.2 658.2L190.1 658.2Z"
+
+@Composable
+fun Icon(image: ImageVector, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, label: String? = null) {
+    Image(image, label, modifier.size(size), colorFilter = ColorFilter.tint(tint))
+}

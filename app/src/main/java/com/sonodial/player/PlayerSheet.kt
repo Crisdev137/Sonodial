@@ -1,0 +1,266 @@
+package com.sonodial.player
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun MiniPlayer(vm: PlayerViewModel, track: Track, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier.fillMaxWidth().height(56.dp).clip(shape).background(Color(0xF2131315)).border(1.dp, Outline, shape).tap(onClick = onOpen).padding(start = 17.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Label(track.title, size = 15.sp, weight = FontWeight.SemiBold)
+            Label(track.artist.ifEmpty { stringResource(R.string.unknown_artist) }, size = 13.sp, color = Soft)
+        }
+        IconButton(if (vm.playing) Icons.pause else Icons.play, stringResource(if (vm.playing) R.string.pause else R.string.play), size = 24.dp) { vm.toggle() }
+        IconButton(Icons.next, stringResource(R.string.next), box = 48.dp, size = 30.dp) { vm.next() }
+    }
+}
+
+@Composable
+fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
+    val cover = vm.cover
+    BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
+        Crossfade(cover, animationSpec = tween(350), label = "backdrop") { c ->
+            val b = c?.blurred
+            if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High)
+            else {
+                val p = Color(paletteFor(track.title))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p, mix(p, Color.Black, .55f)))))
+            }
+        }
+        // Keeps white text readable on any cover, bright ones included.
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33000000), Color(0x66000000), Color(0xA6000000)))))
+
+        val art: Dp = minOf(maxWidth - 40.dp, maxHeight * .44f)
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(20.dp))
+            Crossfade(cover, Modifier.size(art), tween(350), label = "cover") { c ->
+                Box(Modifier.fillMaxSize().shadow(18.dp, Corner).clip(Corner)) {
+                    val b = c?.image
+                    if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+                    else NoCover(track.title, Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize().border(1.dp, Outline, Corner))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Label(track.title, size = 20.sp, weight = FontWeight.SemiBold)
+                    Label(track.artist.ifEmpty { stringResource(R.string.unknown_artist) }, size = 16.sp, color = Color(0xE6FFFFFF))
+                    if (track.album.isNotEmpty()) Label(track.album, size = 16.sp, color = Color(0xB3FFFFFF))
+                }
+                Spacer(Modifier.width(12.dp))
+                LikeButton(track.id in vm.likes) { vm.setLiked(track.id, it) }
+            }
+            Spacer(Modifier.weight(.7f))
+            Seek(vm, track, visible)
+            Spacer(Modifier.weight(.7f))
+            Row(Modifier.width(260.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                IconButton(Icons.previous, stringResource(R.string.previous), box = 60.dp, size = 40.dp) { vm.previous() }
+                IconButton(if (vm.playing) Icons.pause else Icons.play, stringResource(if (vm.playing) R.string.pause else R.string.play), box = 72.dp, size = 42.dp) { vm.toggle() }
+                IconButton(Icons.next, stringResource(R.string.next), box = 60.dp, size = 40.dp) { vm.next() }
+            }
+            Spacer(Modifier.weight(.6f))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.volumeLow, Color(0x99FFFFFF), size = 18.dp)
+                Line(vm.volume, stringResource(R.string.volume), Modifier.weight(1f).padding(horizontal = 12.dp), thumb = 20.dp, onlyFromThumb = true, onChange = vm::setPhoneVolume)
+                Icon(Icons.volumeHigh, Color(0x99FFFFFF), size = 18.dp)
+            }
+            Spacer(Modifier.weight(.4f))
+            IconButton(Icons.shuffle, stringResource(R.string.shuffle), if (vm.shuffle) LikeGreen else Color(0xCCFFFFFF), box = 48.dp) { vm.toggleShuffle() }
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun Seek(vm: PlayerViewModel, track: Track, visible: Boolean) {
+    var position by remember(track.id) { mutableLongStateOf(0L) }
+    var held by remember { mutableStateOf<Float?>(null) }
+    // Only runs while the player is on screen: nothing is spent when it is closed.
+    LaunchedEffect(track.id, visible, vm.playing) {
+        while (visible) {
+            position = vm.position
+            if (!vm.playing) break
+            delay(250)
+        }
+    }
+    val total = vm.duration.coerceAtLeast(1)
+    val shown = held ?: (position.toFloat() / total).coerceIn(0f, 1f)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Line(shown, stringResource(R.string.position), Modifier.fillMaxWidth(), onChange = { held = it }) {
+            val ms = (it * total).toLong()
+            vm.seek(ms)
+            position = ms
+            held = null
+        }
+        Box(Modifier.fillMaxWidth()) {
+            Label(clock((shown * total).toLong()), Modifier.align(Alignment.TopStart), 13.sp, color = Soft, numbers = true)
+            vm.quality?.let { q ->
+                Row(Modifier.align(Alignment.TopCenter).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.of(q), Color.White, size = 13.dp)
+                    Spacer(Modifier.width(5.dp))
+                    Label(
+                        stringResource(
+                            when (q) {
+                                Quality.LOW -> R.string.q_low
+                                Quality.STANDARD -> R.string.q_std
+                                Quality.HIGH -> R.string.q_high
+                                Quality.HIFI -> R.string.q_hifi
+                                Quality.HIRES -> R.string.q_hires
+                            }
+                        ), size = 11.sp, weight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Label(clock(total), Modifier.align(Alignment.TopEnd), 13.sp, color = Soft, numbers = true)
+        }
+    }
+}
+
+/** The thin line with a white circle used for the progress and the volume. */
+@Composable
+private fun Line(
+    value: Float, label: String, modifier: Modifier, thumb: Dp = 22.dp, onlyFromThumb: Boolean = false,
+    onChange: (Float) -> Unit, onDone: (Float) -> Unit = {}
+) {
+    val now by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    Canvas(
+        modifier.height(40.dp)
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
+                setProgress { change(it); done(it); true }
+            }
+            .pointerInput(onlyFromThumb) {
+                val r = thumb.toPx() / 2
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val span = (size.width - 2 * r).coerceAtLeast(1f)
+                    val at = r + now * span
+                    // The volume only moves when it is dragged from its circle.
+                    if (onlyFromThumb && abs(down.position.x - at) > 26.dp.toPx()) return@awaitEachGesture
+                    down.consume()
+                    val shift = if (onlyFromThumb) at - down.position.x else 0f
+                    var v = if (onlyFromThumb) now else ((down.position.x - r) / span).coerceIn(0f, 1f)
+                    if (!onlyFromThumb) change(v)
+                    while (true) {
+                        val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!c.pressed) break
+                        c.consume()
+                        v = ((c.position.x + shift - r) / span).coerceIn(0f, 1f)
+                        change(v)
+                    }
+                    done(v)
+                }
+            }
+    ) {
+        val r = thumb.toPx() / 2
+        val y = size.height / 2
+        val x = r + value.coerceIn(0f, 1f) * (size.width - 2 * r)
+        val w = 3.dp.toPx()
+        drawLine(Color(0x59FFFFFF), Offset(w / 2, y), Offset(size.width - w / 2, y), w, StrokeCap.Round)
+        drawLine(Color.White, Offset(w / 2, y), Offset(x, y), w, StrokeCap.Round)
+        drawCircle(Color.White, r, Offset(x, y))
+    }
+}
+
+/** A tap likes the song. Taking the like away needs a long press, so it never happens by accident. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LikeButton(liked: Boolean, onChange: (Boolean) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val scale = remember { Animatable(1f) }
+    fun pop() {
+        scope.launch {
+            scale.animateTo(1.28f, tween(130))
+            scale.animateTo(1f, tween(190))
+        }
+    }
+    Box(
+        Modifier.size(48.dp).combinedClickable(
+            remember { MutableInteractionSource() }, null,
+            onLongClick = {
+                if (liked) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onChange(false)
+                }
+            },
+            onClick = { if (!liked) onChange(true); pop() }
+        ), Alignment.Center
+    ) {
+        Icon(
+            if (liked) Icons.heartFull else Icons.heart, if (liked) LikeGreen else Color.White,
+            Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }, 26.dp,
+            stringResource(if (liked) R.string.unlike else R.string.like)
+        )
+    }
+}

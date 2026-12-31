@@ -1,0 +1,39 @@
+<resources>
+    <string name="home">Inicio</string>
+    <string name="search">Buscar</string>
+    <string name="library">Biblioteca</string>
+    <string name="your_likes">Tus me gusta</string>
+    <string name="all_songs">Todas las canciones</string>
+    <string name="recently_added">Añadido recientemente</string>
+    <string name="recently_played">Reproducido recientemente</string>
+    <string name="search_hint">Busca en tu música</string>
+    <string name="search_empty">Canciones, artistas y álbumes de tu biblioteca.</string>
+    <string name="no_results">Sin resultados.</string>
+    <string name="unknown_artist">Artista desconocido</string>
+    <string name="allow_title">Deja que Sonodial encuentre tu música</string>
+    <string name="allow_body">Sonodial necesita permiso para leer las canciones de este celular. Nada sale de tu celular.</string>
+    <string name="allow">Permitir</string>
+    <string name="open_settings">Abrir ajustes</string>
+    <string name="no_music">Todavía no hay canciones en este celular. Aparecerán aquí solas.</string>
+    <string name="no_likes">Aquí aparecerán las canciones que te gusten.</string>
+    <string name="cant_play">Este archivo no se puede reproducir.</string>
+    <string name="q_low">Calidad baja</string>
+    <string name="q_std">Estándar</string>
+    <string name="q_high">Calidad alta</string>
+    <string name="play">Reproducir</string>
+    <string name="pause">Pausar</string>
+    <string name="next">Siguiente</string>
+    <string name="previous">Anterior</string>
+    <string name="shuffle">Aleatorio</string>
+    <string name="like">Me gusta</string>
+    <string name="unlike">Te gusta. Mantén presionado para quitarlo</string>
+    <string name="volume">Volumen</string>
+    <string name="position">Posición</string>
+    <string name="back">Atrás</string>
+    <string name="show_all">Ver todo</string>
+    <plurals name="songs">
+        <item quantity="one">%d canción</item>
+        <item quantity="many">%d canciones</item>
+        <item quantity="other">%d canciones</item>
+    </plurals>
+</resources>
