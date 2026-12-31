@@ -112,7 +112,8 @@ fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
                 Column(Modifier.weight(1f)) {
                     Label(track.title, size = 20.sp, weight = FontWeight.SemiBold)
                     Label(track.artist.ifEmpty { stringResource(R.string.unknown_artist) }, size = 16.sp, color = Color(0xE6FFFFFF))
-                    if (track.album.isNotEmpty()) Label(track.album, size = 16.sp, color = Color(0xB3FFFFFF))
+                    if (vm.failed) Label(stringResource(R.string.cant_play), size = 16.sp, color = Color(0xB3FFFFFF))
+                    else if (track.album.isNotEmpty()) Label(track.album, size = 16.sp, color = Color(0xB3FFFFFF))
                 }
                 Spacer(Modifier.width(12.dp))
                 LikeButton(track.id in vm.likes) { vm.setLiked(track.id, it) }
