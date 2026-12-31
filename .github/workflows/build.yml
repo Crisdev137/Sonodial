@@ -44,6 +44,8 @@ jobs:
           path: Sonodial-nativo.apk
   prueba:
     needs: apk
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -70,3 +72,9 @@ jobs:
         with:
           name: capturas
           path: capturas
+      - name: Guardar capturas en la rama capturas
+        if: always()
+        run: |
+          cp -r capturas /tmp/c && cd /tmp/c && git init -q -b capturas && git add -A
+          git -c user.name=Claude -c user.email=noreply@anthropic.com commit -q -m "Capturas de ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" capturas
