@@ -34,7 +34,7 @@ jobs:
       - name: Pruebas y APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_ALIAS: sonodial
           VERSION_CODE: ${{ github.run_number }}
         run: gradle --no-daemon testReleaseUnitTest assembleRelease
       - run: cp app/build/outputs/apk/release/app-release.apk Sonodial-nativo.apk
@@ -93,4 +93,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "nativo-${{ github.run_number }}" Sonodial-nativo.apk --prerelease --target "${{ github.sha }}" \
-            --title "Sonodial nativo ${{ github.run_number }} (prueba)" --notes "App nativa en Kotlin, etapa 1. Descarga Sonodial-nativo.apk e instálalo."
+            --title "Sonodial nativo ${{ github.run_number }} (prueba)" --notes "App nativa en Kotlin, etapa 2. Descarga Sonodial-nativo.apk e instálalo."
