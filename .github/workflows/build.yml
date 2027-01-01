@@ -24,16 +24,21 @@ jobs:
       - name: Llave de firma
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/sonodial.jks"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/sonodial.jks" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Sin KEYSTORE_B64: el APK se firma con una llave temporal y no se puede actualizar encima."
-          fi
+          if [ -z "$KEYSTORE_B64" ]; then echo "::warning::Falta el secreto KEYSTORE_B64: se firma con una llave temporal."; exit 0; fi
+          if [ -z "$KEYSTORE_PASSWORD" ]; then echo "::warning::Falta el secreto KEYSTORE_PASSWORD: se firma con una llave temporal."; exit 0; fi
+          # Al copiar y pegar se pueden colar espacios o saltos de linea.
+          F="$RUNNER_TEMP/sonodial.jks"
+          export PASS="$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '[:space:]')"
+          echo "::add-mask::$PASS"
+          if ! printf '%s' "$KEYSTORE_B64" | tr -cd 'A-Za-z0-9+/=' | base64 -d > "$F" 2>/dev/null; then echo "::warning::KEYSTORE_B64 no tiene el texto completo del archivo KEYSTORE_B64.txt: se firma con una llave temporal."; exit 0; fi
+          if ! keytool -list -keystore "$F" -storepass:env PASS -alias sonodial >/dev/null 2>&1; then echo "::warning::La firma y su clave no coinciden (KEYSTORE_B64 o KEYSTORE_PASSWORD mal pegado): se firma con una llave temporal."; exit 0; fi
+          echo "KEYSTORE_FILE=$F" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "Firma fija lista."
       - name: Pruebas y APK
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: sonodial
           VERSION_CODE: ${{ github.run_number }}
         run: gradle --no-daemon testReleaseUnitTest assembleRelease
@@ -93,4 +98,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "nativo-${{ github.run_number }}" Sonodial-nativo.apk --prerelease --target "${{ github.sha }}" \
-            --title "Sonodial nativo ${{ github.run_number }} (prueba)" --notes "App nativa en Kotlin, etapa 2. Descarga Sonodial-nativo.apk e instálalo."
+            --title "Sonodial nativo ${{ github.run_number }} (prueba)" --notes "App nativa en Kotlin, etapa 3. Descarga Sonodial-nativo.apk e instálalo."
