@@ -394,7 +394,7 @@ fun SettingsScreen(ui: Ui) {
             SectionTitle(stringResource(R.string.playback), ui.accent)
             val fade = Store.crossfade
             Setting("Crossfade", if (fade == 0) stringResource(R.string.gapless) else stringResource(R.string.seconds, fade), { Switch(fade > 0, ui.accent) }) { Store.keepCrossfade(if (fade > 0) 0 else Store.crossfadeLast) }
-            if (fade > 0) Line((fade - 1) / 11f, "Crossfade", Modifier.fillMaxWidth().padding(horizontal = 16.dp), onChange = { Store.keepCrossfade(1 + (it * 11).roundToInt()) })
+            if (fade > 0) Line((fade - 1) / 11f, "Crossfade", Modifier.fillMaxWidth().padding(horizontal = 16.dp), scrolls = true, onChange = { Store.keepCrossfade(1 + (it * 11).roundToInt()) })
             val modes = listOf("auto" to stringResource(R.string.saver_auto), "on" to stringResource(R.string.saver_on), "off" to stringResource(R.string.off))
             val levels = listOf("64" to stringResource(R.string.q_low), "96" to stringResource(R.string.q_std), "128" to stringResource(R.string.q_high))
             val saver = stringResource(R.string.saver)

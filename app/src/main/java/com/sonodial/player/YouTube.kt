@@ -52,9 +52,8 @@ object YouTube {
         val url = try {
             val audio = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id").audioStreams
             audio.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }.maxByOrNull { it.averageBitrate }?.content
-        } catch (e: IOException) {
-            throw e
         } catch (e: Exception) {
+            android.util.Log.w("Sonodial", "youtube", e)
             throw IOException(e)
         } ?: throw IOException("No stream")
         streams[id] = System.currentTimeMillis() to url

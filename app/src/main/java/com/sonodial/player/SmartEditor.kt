@@ -202,7 +202,7 @@ private fun Values(ui: Ui, r: Rule, set: (Rule) -> Unit) {
                     Label(stringResource(name), size = 14.sp, color = Soft)
                     Label("$value BPM", size = 14.sp, color = Soft, numbers = true)
                 }
-                Line((value - 60) / 140f, stringResource(name), Modifier.fillMaxWidth().padding(horizontal = 20.dp), onChange = {
+                Line((value - 60) / 140f, stringResource(name), Modifier.fillMaxWidth().padding(horizontal = 20.dp), scrolls = true, onChange = {
                     val v = 60 + (it * 140).roundToInt()
                     set(if (name == R.string.from) r.copy(low = v, high = maxOf(v, r.high)) else r.copy(high = v, low = minOf(v, r.low)))
                 })

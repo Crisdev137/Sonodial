@@ -109,7 +109,7 @@ tap("Biblioteca"); tap("Todas las canciones", 2)
 home = [n[0] for n in nodes()]
 check("encuentra la musica sola", "Ceniza Dulce" in home, str(home)[:300])
 check("oculta los audios cortos", "Clip Corto" not in home)
-tap("Vidrio Negro", 4)
+reach("Vidrio Negro"); tap("Vidrio Negro", 4)
 st = state(); check("suena", st[0] == "3", str(st)); shot("03-sonando")
 sh("svc power stayon true"); sh("cmd statusbar expand-notifications"); time.sleep(2); shot("04-notificacion"); sh("cmd statusbar collapse"); time.sleep(1)
 # abrir el reproductor tocando el mini
@@ -142,8 +142,8 @@ check("se abre al subir", find("Volumen") is not None); shot("10-abierto")
 sh("input keyevent 4"); time.sleep(1.5); check("atras cierra el reproductor", find("Volumen") is None)
 print([n for n in nodes() if n[0] or n[1]])
 tap("Biblioteca", 1.5, last=True); shot("11-biblioteca")
-tap("Todas las canciones", 2); shot("12-canciones"); tap("Tierra Roja", 3); tap("Tierra Roja", 2, last=True); shot("13-portada-clara")
-sh("input keyevent 4"); time.sleep(1); tap("Sin Portada", 3); tap("Sin Portada", 2, last=True); shot("14-sin-portada"); sh("input keyevent 4"); time.sleep(1)
+tap("Todas las canciones", 2); shot("12-canciones"); reach("Tierra Roja"); tap("Tierra Roja", 3); tap("Tierra Roja", 2, last=True); shot("13-portada-clara")
+sh("input keyevent 4"); time.sleep(1); reach("Sin Portada"); tap("Sin Portada", 3); tap("Sin Portada", 2, last=True); shot("14-sin-portada"); sh("input keyevent 4"); time.sleep(1)
 sh("input keyevent 4"); time.sleep(1); check("atras vuelve a Biblioteca", find("Todas las canciones") is not None)
 tap("Tus me gusta", 1.5, last=True); shot("15-me-gusta"); check("la cancion esta en me gusta", find("Vidrio Negro") is not None); sh("input keyevent 4"); time.sleep(1)
 tap("Buscar", 2, last=True); check("el teclado se abre solo", "mInputShown=true" in sh("dumpsys input_method"))
@@ -210,7 +210,7 @@ check("cuenta canciones con BPM de 120 a 140", has("canciones cumplen")); tap("L
 check("dos reglas: 3 canciones", has("3 canciones cumplen")); tap("Crear", 2.5); shot("55-inteligente"); check("playlist inteligente", has("Vidrio Negro", "Sierra Baja") and not has("Tierra Roja")); back(); shot("56-playlists"); back()
 
 # reproductor: cola, letra, temporizador, agregar
-tap("Todas las canciones", 2); tap("Vidrio Negro", 3); tap("Vidrio Negro", 2, last=True); shot("60-reproductor")
+tap("Todas las canciones", 2); reach("Vidrio Negro"); tap("Vidrio Negro", 3); tap("Vidrio Negro", 2, last=True); shot("60-reproductor")
 if find("Cola de reproducción"):
     tap("Letra", 3); shot("61-letra"); check("letra del archivo", has("Primera línea de prueba", "Tercera"))
     tap("Cuarta línea", 1.5); pos = sh("dumpsys media_session"); i0 = pos.find(PKG); m = re.search(r"position=(\d+)", pos[i0:]); check("tocar una linea salta ahi", m and 29000 <= int(m[1]) < 36000, m and m[1]); back()
@@ -301,7 +301,7 @@ check("botones de la letra", has("Compartir", "Cerrar", "Traducir"))
 tap("Traducir", 1.5); shot("111-idiomas"); tap("English", 12); shot("112-traduccion"); aviso("traduce la letra", has("line"))
 if has("no respondió"): tap("Entendido", 1)
 tap("Compartir", 1.5); tap("Primera línea de prueba", .8); tap("Tercera", .8); shot("113-elegir"); check("elige lineas", has("2 de 6 líneas")); tap("Compartir", 3); shot("114-historia")
-for st in ("Claro", "Degradado suave", "Portada arriba", "Difuminado"): tap(st, 2); shot("115-" + st.split()[0].lower())
+for st in ("Claro", "Degradado suave", "Portada arriba", "Difuminado"): (find(st) or sh(f"input swipe {W*8//10} {find('Claro')[1]+20} {W*2//10} {find('Claro')[1]+20} 400")); tap(st, 2); shot("115-" + st.split()[0].lower())
 tap("Solo la tarjeta", 2); shot("116-tarjeta"); tap("Guardar", 3); check("guarda la imagen", has("Guardada") and "png" in sh("ls /sdcard/Pictures/Sonodial")); back()
 tap("Cerrar", 1.2); back()
 if reach("Opciones de Vidrio Negro"):
@@ -335,5 +335,6 @@ print(sh(f"dumpsys gfxinfo {PKG} | head -24")); print(sh(f"dumpsys meminfo {PKG}
 log = adb("logcat", "-d"); open(f"{OUT}/log.txt", "w").write(log)
 crash = "FATAL EXCEPTION" in log and PKG in log[log.find("FATAL EXCEPTION"):log.find("FATAL EXCEPTION")+400]
 check("no se cierra sola", not crash, log[log.find("FATAL EXCEPTION"):][:2500] if crash else "")
+print("\n".join("REG " + l[:300] for l in log.split("\n") if " W Sonodial" in l)[:6000])
 print("FALLAS:", fails)
 sys.exit(1 if fails else 0)

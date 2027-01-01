@@ -69,6 +69,7 @@ object LyricsRepo {
                 else for (i in g) out[i] = ask(l.lines[i].text, language).trim()
             }
         } catch (e: java.io.IOException) {
+            android.util.Log.w("Sonodial", "translate", e)
             return@withContext null
         }
         val list = out.mapIndexed { i, s -> if (plain(s) == plain(l.lines[i].text)) "" else s.replace('\n', ' ') }

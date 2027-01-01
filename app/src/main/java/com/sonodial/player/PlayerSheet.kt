@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -217,7 +218,7 @@ private fun Seek(vm: PlayerViewModel, track: Track, visible: Boolean) {
 /** The thin line with a white circle used for the progress and the volume. */
 @Composable
 fun Line(
-    value: Float, label: String, modifier: Modifier, thumb: Dp = 22.dp, onlyFromThumb: Boolean = false,
+    value: Float, label: String, modifier: Modifier, thumb: Dp = 22.dp, onlyFromThumb: Boolean = false, scrolls: Boolean = false,
     onChange: (Float) -> Unit, onDone: (Float) -> Unit = {}
 ) {
     val now by rememberUpdatedState(value)
@@ -238,6 +239,19 @@ fun Line(
                     val at = r + now * span
                     // The volume only moves when it is dragged from its circle.
                     if (onlyFromThumb && abs(down.position.x - at) > 26.dp.toPx()) return@awaitEachGesture
+                    // Inside a list a vertical drag has to move the list, not the value.
+                    if (scrolls) {
+                        val slide = awaitHorizontalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
+                        if (slide == null) {
+                            val up = currentEvent.changes.firstOrNull { it.id == down.id }
+                            if (up != null && !up.pressed && !up.isConsumed && abs(up.position.y - down.position.y) < viewConfiguration.touchSlop) {
+                                val to = ((up.position.x - r) / span).coerceIn(0f, 1f)
+                                change(to)
+                                done(to)
+                            }
+                            return@awaitEachGesture
+                        }
+                    }
                     down.consume()
                     val shift = if (onlyFromThumb) at - down.position.x else 0f
                     var v = if (onlyFromThumb) now else ((down.position.x - r) / span).coerceIn(0f, 1f)

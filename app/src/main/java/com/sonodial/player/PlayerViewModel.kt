@@ -60,6 +60,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var raw = emptyList<Track>()
     private var scanJob: Job? = null
     private var watching = false
+    private var failures = 0
 
     /** The list as it was opened, to go back to when shuffle is turned off. */
     private var base = emptyList<Track>()
@@ -72,8 +73,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun onPlayerError(error: PlaybackException) {
             failed = true
-            // One damaged file must not stop the music: go on with the next song.
-            controller?.let { if (it.hasNextMediaItem()) { it.seekToNextMediaItem(); it.prepare(); it.play() } }
+            android.util.Log.w("Sonodial", "player", error)
+            // One damaged file must not stop the music: go on with the next song. But if they all fail, stop trying.
+            failures++
+            controller?.let { if (failures < 3 && it.hasNextMediaItem()) { it.seekToNextMediaItem(); it.prepare(); it.play() } }
         }
     }
 
@@ -96,6 +99,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun sync(p: Player) {
+        if (p.playbackState == Player.STATE_READY) failures = 0
         playing = p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
         syncCurrent()
     }
