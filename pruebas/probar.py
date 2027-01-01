@@ -207,7 +207,7 @@ tap("Ruta Nocturna", 1.5); shot("46-playlist"); back()
 # playlist inteligente
 tap("Nueva playlist inteligente", 2); shot("50-editor"); tap("Agregar regla", 1.5); shot("51-reglas"); tap("BPM", 1.5, last=True); shot("52-bpm")
 check("cuenta canciones con BPM de 120 a 140", has("canciones cumplen")); tap("Listo", 1.2); tap("Agregar regla", 1.5); tap("Género", 1.5, last=True); tap("Dubstep", 1); shot("53-genero"); tap("Listo", 1.2); shot("54-editor")
-check("dos reglas: 3 canciones", has("3 canciones cumplen")); tap("Crear", 2.5); shot("55-inteligente"); check("playlist inteligente", has("Vidrio Negro", "Sierra Baja") and not has("Tierra Roja")); back(); shot("56-playlists"); back()
+check("dos reglas: 3 canciones", has("3 canciones cumplen")); tap("Crear", 2.5); shot("55-inteligente"); check("playlist inteligente", has("Opciones de Vidrio Negro", "Opciones de Sierra Baja") and not has("Opciones de Tierra Roja")); back(); shot("56-playlists"); back()
 
 # reproductor: cola, letra, temporizador, agregar
 tap("Todas las canciones", 2); reach("Vidrio Negro"); tap("Vidrio Negro", 3); tap("Vidrio Negro", 2, last=True); shot("60-reproductor")

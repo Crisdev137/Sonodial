@@ -75,7 +75,7 @@ fun MiniPlayer(vm: PlayerViewModel, track: Track, modifier: Modifier = Modifier,
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     Box(modifier.fillMaxWidth().height(56.dp).clip(shape).border(1.dp, Outline, shape).tap(onClick = onOpen)) {
-        Frosted(vm.cover, Modifier.matchParentSize(), .74f)
+        Frosted(vm.cover, Modifier.matchParentSize(), if ((vm.cover?.brightness ?: 0f) > .6f) .84f else .74f)
         Row(Modifier.fillMaxSize().padding(start = 17.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Label(track.title, size = 15.sp, weight = FontWeight.SemiBold)
