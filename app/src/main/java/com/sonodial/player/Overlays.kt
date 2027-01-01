@@ -56,9 +56,10 @@ import kotlinx.coroutines.launch
 
 /** The queue and the lyrics, on top of the full player. */
 @Composable
-fun Overlays(vm: PlayerViewModel, track: Track) {
+fun Overlays(vm: PlayerViewModel, current: Track) {
     val nav = vm.nav
-    BackHandler(nav.overlay != Overlay.NONE) { nav.overlay = Overlay.NONE }
+    val track = nav.picking?.first ?: current
+    BackHandler(nav.overlay != Overlay.NONE) { if (nav.picking != null) nav.picking = null else nav.overlay = Overlay.NONE }
     for (o in listOf(Overlay.QUEUE, Overlay.LYRICS)) AnimatedVisibility(
         nav.overlay == o, enter = fadeIn(tween(200)) + slideInVertically(tween(300, easing = EASE)) { it / 6 },
         exit = fadeOut(tween(180)) + slideOutVertically(tween(240)) { it / 6 }
@@ -184,11 +185,11 @@ private fun QueueList(vm: PlayerViewModel) {
 
 @Composable
 private fun LyricsView(vm: PlayerViewModel, track: Track) {
-    // Lines picked to share. Null when nothing is being picked.
-    var picked by remember(track.key) { mutableStateOf<Set<Int>?>(null) }
-    val state = vm.lyrics
+    val nav = vm.nav
+    val frozen = nav.picking
+    var picked by remember(frozen) { mutableStateOf(emptySet<Int>()) }
+    val state = if (frozen != null) remember(frozen) { LyricsState.Ready(frozen.second) } else vm.lyrics
     val ready = (state as? LyricsState.Ready)?.lyrics
-    BackHandler(picked != null) { picked = null }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state) {
@@ -201,22 +202,20 @@ private fun LyricsView(vm: PlayerViewModel, track: Track) {
                         Label(stringResource(R.string.add_lyrics), weight = FontWeight.SemiBold)
                     }
                 }
-                is LyricsState.Ready -> Lines(vm, state.lyrics, picked) { i ->
-                    val p = picked.orEmpty()
-                    picked = if (i in p) p - i else if (p.size < MAX_LINES) p + i else p
+                is LyricsState.Ready -> Lines(vm, state.lyrics, if (frozen != null) picked else null) { i ->
+                    picked = if (i in picked) picked - i else if (picked.size < MAX_LINES) picked + i else picked
                 }
             }
         }
-        val chosen = picked
-        if (chosen != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Icons.close, stringResource(R.string.cancel)) { picked = null }
-            Label(stringResource(R.string.pick_lines, chosen.size, MAX_LINES), Modifier.weight(1f).padding(horizontal = 10.dp), 15.sp, FontWeight.SemiBold)
-            WhiteButton(stringResource(R.string.share), enabled = chosen.isNotEmpty()) {
-                if (ready != null) vm.nav.story = Story(track.title, track.artist, track, chosen.sorted().map { ready.lines[it].text })
-                picked = null
+        if (frozen != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Icons.close, stringResource(R.string.cancel)) { nav.picking = null }
+            Label(stringResource(R.string.pick_lines, picked.size, MAX_LINES), Modifier.weight(1f).padding(horizontal = 10.dp), 15.sp, FontWeight.SemiBold)
+            WhiteButton(stringResource(R.string.share), enabled = picked.isNotEmpty()) {
+                nav.story = Story(track.title, track.artist, track, picked.sorted().map { frozen.second.lines[it].text })
+                nav.picking = null
             }
         } else Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), Arrangement.SpaceBetween) {
-            if (ready != null) IconButton(Icons.share, stringResource(R.string.share), box = 48.dp, size = 23.dp) { picked = emptySet() } else Spacer(Modifier.size(48.dp))
+            if (ready != null) IconButton(Icons.share, stringResource(R.string.share), box = 48.dp, size = 23.dp) { nav.picking = track to ready } else Spacer(Modifier.size(48.dp))
             IconButton(Icons.close, stringResource(R.string.close), box = 48.dp, size = 25.dp) { vm.nav.overlay = Overlay.NONE }
             val title = stringResource(R.string.translate_to)
             val failed = stringResource(R.string.translate_failed)
@@ -237,7 +236,7 @@ private fun Lines(vm: PlayerViewModel, l: Lyrics, picked: Set<Int>?, onPick: (In
     var line by remember(l) { mutableIntStateOf(-1) }
     val touched by state.interactionSource.collectIsDraggedAsState()
     var free by remember { mutableStateOf(false) }
-    val other = vm.translation
+    val other = if (picked == null) vm.translation else null
     // Reading ahead by hand is allowed: it follows the song again three seconds after letting go.
     LaunchedEffect(touched) {
         if (touched) free = true else if (free) {

@@ -67,6 +67,9 @@ class Navigation {
     var sheet by mutableStateOf<Sheet?>(null)
     var overlay by mutableStateOf(Overlay.NONE)
 
+    /** The song whose lines are being picked. It stays on screen even if the music goes on to the next one. */
+    var picking by mutableStateOf<Pair<Track, Lyrics>?>(null)
+
     /** The picture being made to share. */
     var story by mutableStateOf<Story?>(null)
 

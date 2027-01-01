@@ -300,22 +300,23 @@ tap("Todas las canciones", 2); reach("Vidrio Negro"); tap("Vidrio Negro", 3); ta
 check("botones de la letra", has("Compartir", "Cerrar", "Traducir"))
 tap("Traducir", 1.5); shot("111-idiomas"); tap("English", 12); shot("112-traduccion"); aviso("traduce la letra", has("line"))
 if has("no respondió"): tap("Entendido", 1)
+tap("Tercera", 1)
 tap("Compartir", 1.5); [tap(x, .8) for x in [l for l in ("Primera línea de prueba", "Tercera", "Cuarta línea", "La última") if find(l)][:2]]; shot("113-elegir"); check("elige lineas", has("2 de 6 líneas")); tap("Compartir", 3); shot("114-historia")
 for st in ("Claro", "Degradado suave", "Portada arriba", "Difuminado"): (None if find(st) else sh(f"input swipe {W*8//10} {H*82//100} {W*2//10} {H*82//100} 400")); tap(st, 2); shot("115-" + st.split()[0].lower())
 tap("Solo la tarjeta", 2); shot("116-tarjeta"); tap("Guardar", 3); check("guarda la imagen", has("Guardada") and "png" in sh("ls /sdcard/Pictures/Sonodial")); back()
 tap("Cerrar", 1.2); back()
 if reach("Opciones de Vidrio Negro"):
     tap("Opciones de Vidrio Negro", 1.5); tap("Compartir en historias", 3); shot("117-cancion"); tap("Compartir", 4, last=True); shot("118-compartir"); back(); back()
-reach("Opciones de Tono De Prueba"); tap("Opciones de Tono De Prueba", 1.5); tap("Editar información", 2); back(1); shot("119-editar")
+reach("Opciones de Tierra Roja"); tap("Opciones de Tierra Roja", 1.5); tap("Editar información", 2); back(1); shot("119-editar")
 if reach("Editar letra", 3):
     tap("Editar letra", 2); sh("input text hola%smundo"); time.sleep(1); shot("120-editar-letra"); tap("Guardar", 1.5)
 if has("Cancelar"): back()
 
 # crossfade: la siguiente entra antes de que acabe la que suena
-if not find("Reproducir"):
+if not find("Opciones de Todas las canciones"):
     tap("Biblioteca", 1.5, last=True); tap("Todas las canciones", 2)
 for _ in range(4): swipe(False, .3)
-tap("Kilómetro Cero", 3); tap("Kilómetro Cero", 2, last=True); b = find("Posición"); t0 = state()[1]
+reach("Kilómetro Cero"); tap("Kilómetro Cero", 3); tap("Kilómetro Cero", 2, last=True); b = find("Posición"); t0 = state()[1]
 if b:
     y = (b[1]+b[3])//2; sh(f"input tap {b[0]+(b[2]-b[0])*78//100} {y}"); start = time.time(); seen = None
     while time.time() - start < 18:
