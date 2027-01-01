@@ -21,8 +21,8 @@ def shot(name):
 
 
 def nodes():
-    for _ in range(4):
-        sh("uiautomator dump /sdcard/u.xml")
+    for _ in range(8):
+        sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
         x = sh("cat /sdcard/u.xml")
         if "<hierarchy" in x:
             break
@@ -215,7 +215,7 @@ if find("Cola de reproducción"):
     tap("Letra", 3); shot("61-letra"); check("letra del archivo", has("Primera línea de prueba", "Tercera"))
     tap("Cuarta línea", 1.5); pos = sh("dumpsys media_session"); i0 = pos.find(PKG); m = re.search(r"position=(\d+)", pos[i0:]); check("tocar una linea salta ahi", m and 29000 <= int(m[1]) < 36000, m and m[1]); back()
     tap("Aleatorio", 1, last=True) if False else None
-    tap("Cola de reproducción", 2); shot("62-cola")
+    tap("Pausar", 1, last=True); tap("Cola de reproducción", 2); shot("62-cola")
     q = [x[1] for x in nodes() if x[1].startswith("Mover ")]; print("COLA", q)
     if len(q) >= 2:
         b1 = find(q[0]); b2 = find(q[1]); hold(b1, (b1[0]+b1[2])//2, (b2[1]+b2[3])//2 + 12, 1200); time.sleep(1.5)
@@ -223,6 +223,7 @@ if find("Cola de reproducción"):
         tap(q2[0].replace("Mover ", "Quitar ") + " de la cola", 1.5); q3 = [x[1] for x in nodes() if x[1].startswith("Mover ")]; check("quitar de la cola", q3[0] == q2[1], str(q3))
         tap("Siguiente", 1.5, last=True) if False else None
     back(); check("atras cierra solo la cola", find("Volumen") is not None)
+    tap("Reproducir", 1, last=True)
     tap("Temporizador", 1.5); shot("64-temporizador"); tap("5 minutos", 1.2); tap("Temporizador", 1.5); check("temporizador", has("Se detiene en 4:")); tap("Desactivar temporizador", 1)
     tap("Agregar a una playlist", 1.5, last=True); shot("65-agregar"); check("hoja Guardada en", has("Guardada en", "Ruta Nocturna")); tap("Ruta Nocturna", 1); back(); back()
 else: check("botones del reproductor", False)
