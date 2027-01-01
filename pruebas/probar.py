@@ -300,8 +300,8 @@ tap("Todas las canciones", 2); reach("Vidrio Negro"); tap("Vidrio Negro", 3); ta
 check("botones de la letra", has("Compartir", "Cerrar", "Traducir"))
 tap("Traducir", 1.5); shot("111-idiomas"); tap("English", 12); shot("112-traduccion"); aviso("traduce la letra", has("line"))
 if has("no respondió"): tap("Entendido", 1)
-tap("Compartir", 1.5); tap("Primera línea de prueba", .8); tap("Tercera", .8); shot("113-elegir"); check("elige lineas", has("2 de 6 líneas")); tap("Compartir", 3); shot("114-historia")
-for st in ("Claro", "Degradado suave", "Portada arriba", "Difuminado"): (find(st) or sh(f"input swipe {W*8//10} {find('Claro')[1]+20} {W*2//10} {find('Claro')[1]+20} 400")); tap(st, 2); shot("115-" + st.split()[0].lower())
+tap("Compartir", 1.5); [tap(x, .8) for x in [l for l in ("Primera línea de prueba", "Tercera", "Cuarta línea", "La última") if find(l)][:2]]; shot("113-elegir"); check("elige lineas", has("2 de 6 líneas")); tap("Compartir", 3); shot("114-historia")
+for st in ("Claro", "Degradado suave", "Portada arriba", "Difuminado"): (None if find(st) else sh(f"input swipe {W*8//10} {H*82//100} {W*2//10} {H*82//100} 400")); tap(st, 2); shot("115-" + st.split()[0].lower())
 tap("Solo la tarjeta", 2); shot("116-tarjeta"); tap("Guardar", 3); check("guarda la imagen", has("Guardada") and "png" in sh("ls /sdcard/Pictures/Sonodial")); back()
 tap("Cerrar", 1.2); back()
 if reach("Opciones de Vidrio Negro"):
