@@ -31,6 +31,9 @@ L
 rm -f c.jpg
 ffmpeg -nostdin -v error -y -f lavfi -i "sine=f=900:d=5" -b:a 128k -metadata title="Clip Corto" 90.mp3
 ffmpeg -nostdin -v error -y -f lavfi -i "sine=f=300:d=61" -b:a 192k -metadata title="Recien Llegada" -metadata artist="Mareal" 99.mp3
+# Artista real (solo el nombre) para probar foto y biografia, y una copia repetida.
+ffmpeg -nostdin -v error -y -f lavfi -i "sine=f=350:d=62" -b:a 192k -metadata title="Tono De Prueba" -metadata artist="Björk" -metadata genre="Electro" 95.mp3
+mkdir -p Extra; ffmpeg -nostdin -v error -y -f lavfi -i "sine=f=350:d=62" -b:a 320k -metadata title="Tono De Prueba" -metadata artist="Björk" -metadata genre="Electro" Extra/96.mp3
 # Un respaldo como los de la app web.
 S=$(stat -c %s 05.mp3)
 echo "{\"dx\":\"backup\",\"v\":1,\"pls\":{\"De La Web\":[\"05|$S\",\"no-esta|1\"]},\"trk\":[{\"k\":\"05|$S\",\"fav\":1}],\"st\":{\"p\":{\"05|$S\":12}},\"rc\":[]}" > respaldo.json

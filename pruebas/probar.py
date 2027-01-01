@@ -171,8 +171,8 @@ for t in ["Géneros", "Añadido recientemente", "Sencillos y EPs", "Álbumes", "
     check("inicio muestra " + t, t in order)
 b = find("Analizar BPM")
 if not b:
-    for _ in range(4):
-        swipe(False)
+    for _ in range(9):
+        sh(f"input swipe {W//2} {H*45//100} {W//2} {H*60//100} 500"); time.sleep(.8)
         b = find("Analizar BPM")
         if b: break
 if b:
@@ -266,6 +266,71 @@ if hearts:
 # cerrar la app y volver: todo sigue
 sh(f"am force-stop {PKG}"); sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(5); tap("Biblioteca", 1.5, last=True); tap("Playlists", 1.5); shot("80-despues")
 check("todo sigue al volver a abrir", has("Ruta Nocturna", "De La Web", "Playlists inteligentes"))
+
+# ---- Etapa 3
+back(); tap("Inicio", 1.5, last=True)
+
+
+def ajustes():
+    tap("Inicio", 1, last=True)
+    for _ in range(9): swipe(False, .25)
+    tap("Ajustes", 1.5)
+
+
+ajustes(); shot("90-ajustes"); reach("Carpetas excluidas"); tap("Carpetas excluidas", 1.5); shot("91-carpetas"); tap("Extra", 1); tap("Guardar", 2)
+check("excluye la carpeta", has("1 carpeta")); tap("Buscar repetidas", 2); check("sin repetidas al excluir la carpeta", has("No hay canciones repetidas")); back()
+tap("Carpetas excluidas", 1.5); tap("Extra", 1); tap("Guardar", 2); tap("Buscar repetidas", 2); shot("92-repetidas"); check("encuentra la repetida", has("Tono De Prueba", "Quitar 1")); tap("Quitar 1", 2); check("quita la repetida", has("No hay canciones repetidas")); back()
+reach("Crossfade"); tap("Crossfade", 1.2); shot("93-crossfade"); check("crossfade encendido", has("6 segundos"))
+reach("Ícono de la app"); tap("Ícono de la app", 2); shot("94-icono"); tap("Coral", 1); tap("Claro", 1); shot("95-icono-coral"); tap("Aplicar", 3)
+q = sh("cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " + PKG) + sh(f"dumpsys package {PKG} | grep -A12 enabledComponents")
+check("cambia el icono", "Icon_coral_claro" in q, q[-300:])
+sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(2)
+if not has("Ícono de la app"): ajustes(); reach("Ícono de la app")
+tap("Ícono de la app", 2); tap("Clásico", 1); tap("Oscuro", 1); tap("Aplicar", 3); sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(2)
+ajustes(); reach("Idioma"); tap("Idioma", 1.5); shot("96-idioma"); tap("Français", 4); shot("97-frances"); check("cambia a frances", has("Accueil", "Bibliothèque"))
+reach("Langue", 8); tap("Langue", 1.5); tap("Utilise la langue du téléphone", 4, last=True); check("vuelve al idioma del celular", has("Biblioteca"))
+ajustes(); reach("Last.fm"); tap("Last.fm", 2); shot("98-lastfm"); check("pasos de Last.fm", has("Shared Secret")); back(1)
+if has("Shared Secret"): back()
+
+# artista real: foto y biografia
+tap("Biblioteca", 1.5, last=True); tap("Artistas", 5); shot("100-artistas"); tap("Björk", 8); shot("101-bjork"); aviso("biografia de Wikipedia", has("Wikipedia")); back(); back()
+
+# letra: compartir y traducir
+tap("Todas las canciones", 2); reach("Vidrio Negro"); tap("Vidrio Negro", 3); tap("Vidrio Negro", 2, last=True); tap("Letra", 2.5); shot("110-letra")
+check("botones de la letra", has("Compartir", "Cerrar", "Traducir"))
+tap("Traducir", 1.5); shot("111-idiomas"); tap("English", 12); shot("112-traduccion"); aviso("traduce la letra", has("line"))
+if has("no respondió"): tap("Entendido", 1)
+tap("Compartir", 1.5); tap("Primera línea de prueba", .8); tap("Tercera", .8); shot("113-elegir"); check("elige lineas", has("2 de 6 líneas")); tap("Compartir", 3); shot("114-historia")
+for st in ("Claro", "Degradado suave", "Portada arriba", "Difuminado"): tap(st, 2); shot("115-" + st.split()[0].lower())
+tap("Solo la tarjeta", 2); shot("116-tarjeta"); tap("Guardar", 3); check("guarda la imagen", has("Guardada") and "png" in sh("ls /sdcard/Pictures/Sonodial")); back()
+tap("Cerrar", 1.2); back()
+if reach("Opciones de Vidrio Negro"):
+    tap("Opciones de Vidrio Negro", 1.5); tap("Compartir en historias", 3); shot("117-cancion"); tap("Compartir", 4, last=True); shot("118-compartir"); back(); back()
+reach("Opciones de Tono De Prueba"); tap("Opciones de Tono De Prueba", 1.5); tap("Editar información", 2); back(1); shot("119-editar")
+if reach("Editar letra", 3):
+    tap("Editar letra", 2); sh("input text hola%smundo"); time.sleep(1); shot("120-editar-letra"); tap("Guardar", 1.5)
+if has("Cancelar"): back()
+
+# crossfade: la siguiente entra antes de que acabe la que suena
+if not find("Reproducir"):
+    tap("Biblioteca", 1.5, last=True); tap("Todas las canciones", 2)
+for _ in range(4): swipe(False, .3)
+tap("Kilómetro Cero", 3); tap("Kilómetro Cero", 2, last=True); b = find("Posición"); t0 = state()[1]
+if b:
+    y = (b[1]+b[3])//2; sh(f"input tap {b[0]+(b[2]-b[0])*78//100} {y}"); start = time.time(); seen = None
+    while time.time() - start < 18:
+        if state()[1] != t0: seen = time.time() - start; break
+        time.sleep(.3)
+    check("crossfade: entra la siguiente antes del final", seen is not None and seen < 12, f"{seen}"); time.sleep(8); check("sigue sonando despues del crossfade", state()[0] == "3", str(state())); shot("121-crossfade")
+back()
+
+# estaciones: descargas de Audius y YouTube Music
+tap("Estaciones", 3, last=True); tap("Audius", 4)
+if find("Descargas"): tap("Descargas", 2); shot("130-descargas"); back()
+tap("YouTube Music", 15); shot("131-youtube"); hearts = [n for n in nodes() if n[1].startswith("Agregar ") and n[1].endswith(" a favoritas")]
+aviso("busca en YouTube Music", len(hearts) > 3, str([n[1] for n in hearts][:3]))
+if hearts:
+    b = hearts[0][2]; sh(f"input tap {W//3} {(b[1]+b[3])//2}"); time.sleep(20); aviso("suena YouTube Music", state()[0] == "3", str(state())); shot("132-youtube-suena")
 print(sh(f"dumpsys gfxinfo {PKG} | head -24")); print(sh(f"dumpsys meminfo {PKG} | grep -i 'TOTAL'"))
 log = adb("logcat", "-d"); open(f"{OUT}/log.txt", "w").write(log)
 crash = "FATAL EXCEPTION" in log and PKG in log[log.find("FATAL EXCEPTION"):log.find("FATAL EXCEPTION")+400]
