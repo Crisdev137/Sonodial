@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_bg_verde_oscuro">#000000</color>
+    <color name="ic_bg_verde_claro">#ffffff</color>
+    <color name="ic_bg_coral_oscuro">#000000</color>
+    <color name="ic_bg_coral_claro">#ffffff</color>
+    <color name="ic_bg_naranja_oscuro">#000000</color>
+    <color name="ic_bg_naranja_claro">#ffffff</color>
+    <color name="ic_bg_azul_oscuro">#000000</color>
+    <color name="ic_bg_azul_claro">#ffffff</color>
+    <color name="ic_bg_morado_oscuro">#000000</color>
+    <color name="ic_bg_morado_claro">#ffffff</color>
+</resources>

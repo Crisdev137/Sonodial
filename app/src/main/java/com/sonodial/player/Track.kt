@@ -29,12 +29,12 @@ data class Track(
 ) : Facts {
     /** Stays the same if the phone rebuilds its index, and matches the backups of the web app. */
     val key = "$name|$size"
-    override val mainArtist = mainArtist(artist)
+    override val mainArtist = Store.artistName(mainArtist(artist))
     override val genre get() = tags?.genre.orEmpty()
     override val bpm get() = tags?.bpm ?: 0
     val kbps = kbps(size, durationMs)
     override val quality = qualityOf(isLossless(ext, mime), kbps, tags?.bits ?: 0, tags?.rate ?: 0)
-    val online get() = artUrl.isNotEmpty() || id < -(1L shl 39)
+    val online get() = uri.scheme.let { it == "https" || it == YouTube.SCHEME }
     val searchKey = plain("$title $artist $album ${tags?.genre.orEmpty()}")
 }
 
@@ -52,12 +52,15 @@ class Catalog(
     val tracks: List<Track>, val byKey: Map<String, Track>, val albums: List<Album>, val artists: List<Group>,
     val genres: List<Group>, val qualities: List<Pair<Quality, List<Track>>>, val bpms: List<Pair<Int, List<Track>>>
 ) {
-    val added = tracks.sortedByDescending { it.addedSec }
+    /** Everything but what was downloaded from Audius. */
+    val own = tracks.filter { it.folder != Online.FOLDER }
+    val added = own.sortedByDescending { it.addedSec }
     fun album(id: Long) = albums.find { it.id == id }
     fun artist(name: String) = artists.find { it.name.equals(name, true) }
 
     companion object {
-        fun of(tracks: List<Track>): Catalog {
+        fun of(all: List<Track>): Catalog {
+            val tracks = all.filter { it.folder != Online.FOLDER }
             val albums = tracks.filter { it.album.isNotEmpty() }.groupBy { it.albumId }.map { (id, l) ->
                 val sorted = l.sortedWith(compareBy({ maxOf(it.tags?.disc ?: 0, 1) }, { it.tags?.track?.takeIf { n -> n > 0 } ?: 9999 }, { plain(it.title) }))
                 Album(
@@ -71,27 +74,62 @@ class Catalog(
             val q = tracks.groupBy { it.quality }
             val qualities = Quality.entries.reversed().mapNotNull { k -> q[k]?.let { k to it } }
             val bpms = tracks.filter { it.bpm > 0 }.groupBy { it.bpm }.toSortedMap().map { it.key to it.value }
-            return Catalog(tracks, tracks.associateBy { it.key }, albums, artists, genres, qualities, bpms)
+            return Catalog(all, all.associateBy { it.key }, albums, artists, genres, qualities, bpms)
         }
     }
 }
 
+/** What the person decided about the library. Read on the main thread, used on another one. */
+class Changes(
+    val edits: Map<String, Edit> = Store.edits, val hidden: Set<String> = Store.hidden, val beats: Map<String, Int> = Store.beats,
+    val only: Set<String> = Store.foldersIn, val without: Set<String> = Store.foldersOut
+)
+
+private fun inside(folder: String, of: Set<String>) = of.any { folder == it || (it.isNotEmpty() && folder.startsWith(it)) }
+
 /** The library with the person's own changes on top. */
-fun withChanges(list: List<Track>, edits: Map<String, Edit>, hidden: Set<String>, beats: Map<String, Int>): List<Track> {
-    if (edits.isEmpty() && hidden.isEmpty() && beats.isEmpty()) return list
+fun withChanges(list: List<Track>, c: Changes): List<Track> {
     val albums = HashMap<String, Long>()
     fun id(album: String, artist: String) = "${plain(album)}|${plain(mainArtist(artist))}"
-    if (edits.isNotEmpty()) for (t in list) if (t.key !in edits) albums.putIfAbsent(id(t.album, t.artist), t.albumId)
-    return list.mapNotNull { t ->
-        if (t.key in hidden) return@mapNotNull null
+    if (c.edits.isNotEmpty()) for (t in list) if (t.key !in c.edits) albums.putIfAbsent(id(t.album, t.artist), t.albumId)
+    return list.mapNotNull { raw ->
+        if (raw.key in c.hidden) return@mapNotNull null
+        if (raw.folder != Online.FOLDER && ((c.only.isNotEmpty() && !inside(raw.folder, c.only)) || inside(raw.folder, c.without))) return@mapNotNull null
+        // The name of an artist can be corrected after the song was read.
+        val t = if (raw.mainArtist == Store.artistName(mainArtist(raw.artist))) raw else raw.copy()
         val tags = t.tags ?: return@mapNotNull t
-        val e = edits[t.key]
-        val beat = beats[t.key] ?: 0
+        val e = c.edits[t.key]
+        val beat = c.beats[t.key] ?: 0
         if (e == null) return@mapNotNull if (tags.bpm > 0 || beat == 0) t else t.copy(tags = tags.copy(bpm = beat))
         t.copy(
             title = e.title.ifBlank { t.title }, artist = e.artist, album = e.album,
             albumId = if (e.album == t.album && e.artist == t.artist) t.albumId else albums.getOrPut(id(e.album, e.artist)) { -id(e.album, e.artist).hashCode().toLong() - (1L shl 33) },
-            tags = tags.copy(genre = e.genre, year = e.year, bpm = if (e.bpm > 0) e.bpm else beat, disc = tags.disc)
+            // A backup of the web app does not say the BPM: then the one of the file stays.
+            tags = tags.copy(genre = e.genre, year = e.year, bpm = if (e.bpm > 0) e.bpm else if (e.bpm < 0 && tags.bpm > 0) tags.bpm else beat)
         )
     }
+}
+
+/** Songs that are there more than once: same title and artist, or the very same file. */
+fun repeated(tracks: List<Track>): List<List<Track>> {
+    val parent = IntArray(tracks.size) { it }
+    fun root(i: Int): Int {
+        var x = i
+        while (parent[x] != x) x = parent[x]
+        return x
+    }
+    val feat = Regex("\\s*[(\\[]\\s*(feat|ft|featuring)\\b[^)\\]]*[)\\]]")
+    val junk = Regex("[^\\p{L}\\p{N}]+")
+    fun short(s: String) = plain(s).replace(feat, "").replace(junk, " ").trim()
+    val seen = HashMap<String, Int>()
+    tracks.forEachIndexed { i, t ->
+        val title = short(t.title)
+        val artist = short(t.artist)
+        for (k in listOf(if (title.isEmpty() || artist.isEmpty()) "" else "$title|$artist", if (t.size > 50_000) "${t.size}" else "")) {
+            if (k.isEmpty()) continue
+            val j = seen.putIfAbsent(k, i) ?: continue
+            parent[root(i)] = root(j)
+        }
+    }
+    return tracks.indices.groupBy(::root).values.filter { it.size > 1 }.map { l -> l.map { tracks[it] }.sortedWith(compareByDescending<Track> { it.quality?.ordinal ?: -1 }.thenByDescending { it.size }) }
 }

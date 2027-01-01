@@ -24,6 +24,10 @@ object Library {
     private val folderColumn =
         if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
 
+    /** The songs as they are shown now, for the player that runs on its own. */
+    @Volatile
+    var byKey: Map<String, Track> = emptyMap()
+
     private var cache: HashMap<Long, Pair<String, Tags>>? = null
 
     suspend fun scan(context: Context, filter: Boolean): List<Track> = withContext(Dispatchers.IO) {
@@ -66,6 +70,7 @@ object Library {
                 )
             }
         }
+        out += Online.saved(context)
         out.sortedWith(compareBy<Track> { plain(it.title) }.thenBy { it.id })
     }
 
@@ -88,8 +93,7 @@ object Library {
             }
             yield()
         }
-        val alive = all.mapTo(HashSet()) { it.id }
-        known.keys.retainAll(alive)
+        known.keys.retainAll(all.mapTo(HashSet()) { it.id })
         save(context, known)
         withContext(Dispatchers.Main) { onProgress(all) }
     }

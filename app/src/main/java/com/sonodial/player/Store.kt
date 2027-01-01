@@ -11,6 +11,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @Immutable
+data class LastFmAccount(val key: String = "", val secret: String = "", val session: String = "", val user: String = "", val token: String = "")
+
+@Immutable
 data class Playlist(val id: String, val name: String, val keys: List<String>)
 
 /** What the person changed about a song. The file itself is never touched. */
@@ -35,6 +38,27 @@ object Store {
     var beats by mutableStateOf(emptyMap<String, Int>()); private set
     /** Favourite radio stations and songs of Audius. */
     var stations by mutableStateOf(emptyList<Station>()); private set
+    var downloads by mutableStateOf(emptyList<Download>()); private set
+
+    /** Song to picture file, for covers chosen or found by the app. */
+    var covers by mutableStateOf(emptyMap<String, String>()); private set
+    var artistNames by mutableStateOf(emptyMap<String, String>()); private set
+    var foldersIn by mutableStateOf(emptySet<String>()); private set
+    var foldersOut by mutableStateOf(emptySet<String>()); private set
+
+    /** Seconds. 0 means that one song starts right where the other ends. */
+    var crossfade by mutableStateOf(0); private set
+    var crossfadeLast = 6; private set
+
+    /** Radio data saver: "auto" (mobile data only), "on" or "off". */
+    var saver by mutableStateOf("auto"); private set
+    var saverKbps by mutableStateOf(96); private set
+    var autoInfo by mutableStateOf(true); private set
+    var language by mutableStateOf(""); private set
+    var lyricsLanguage by mutableStateOf(""); private set
+    var audiusKey by mutableStateOf(""); private set
+    var lastFm by mutableStateOf(LastFmAccount()); private set
+    var scrobbles = emptyList<JSONObject>(); private set
     var filter by mutableStateOf(true); private set
     var autoLyrics by mutableStateOf(true); private set
     var shuffle by mutableStateOf(false); private set
@@ -54,6 +78,21 @@ object Store {
             hidden = strings(o.optJSONArray("hidden")).toSet()
             beats = counts(o.optJSONObject("beats"))
             stations = objects(o.optJSONArray("stations")).map(Station::of)
+            downloads = objects(o.optJSONArray("downloads")).map { Download(Station.of(it.getJSONObject("s")), it.getLong("size"), it.getLong("added")) }
+            covers = texts(o.optJSONObject("covers"))
+            artistNames = texts(o.optJSONObject("artists"))
+            foldersIn = strings(o.optJSONArray("foldersIn")).toSet()
+            foldersOut = strings(o.optJSONArray("foldersOut")).toSet()
+            crossfade = o.optInt("crossfade")
+            crossfadeLast = o.optInt("crossfadeLast", 6)
+            saver = o.optString("saver", "auto")
+            saverKbps = o.optInt("saverKbps", 96)
+            autoInfo = o.optBoolean("autoInfo", true)
+            language = o.optString("language")
+            lyricsLanguage = o.optString("lyricsLanguage")
+            audiusKey = o.optString("audiusKey")
+            lastFm = o.optJSONObject("lastFm")?.let { LastFmAccount(it.optString("key"), it.optString("secret"), it.optString("session"), it.optString("user"), it.optString("token")) } ?: LastFmAccount()
+            scrobbles = objects(o.optJSONArray("scrobbles"))
             filter = o.optBoolean("filter", true)
             autoLyrics = o.optBoolean("autoLyrics", true)
             shuffle = o.optBoolean("shuffle", false)
@@ -77,6 +116,21 @@ object Store {
         put("hidden", JSONArray(hidden.toList()))
         put("beats", JSONObject(beats))
         put("stations", JSONArray(stations.map { it.json() }))
+        put("downloads", JSONArray(downloads.map { JSONObject().put("s", it.station.json()).put("size", it.size).put("added", it.addedSec) }))
+        put("covers", JSONObject(covers))
+        put("artists", JSONObject(artistNames))
+        put("foldersIn", JSONArray(foldersIn.toList()))
+        put("foldersOut", JSONArray(foldersOut.toList()))
+        put("crossfade", crossfade)
+        put("crossfadeLast", crossfadeLast)
+        put("saver", saver)
+        put("saverKbps", saverKbps)
+        put("autoInfo", autoInfo)
+        put("language", language)
+        put("lyricsLanguage", lyricsLanguage)
+        put("audiusKey", audiusKey)
+        put("lastFm", JSONObject().put("key", lastFm.key).put("secret", lastFm.secret).put("session", lastFm.session).put("user", lastFm.user).put("token", lastFm.token))
+        put("scrobbles", JSONArray(scrobbles))
         put("filter", filter)
         put("autoLyrics", autoLyrics)
         put("shuffle", shuffle)
@@ -102,12 +156,39 @@ object Store {
         save()
     }
 
-    fun hide(key: String) { hidden = hidden + key; save() }
+    fun hide(keys: Collection<String>) { hidden = hidden + keys; save() }
     fun unhideAll() { hidden = emptySet(); save() }
     fun keepBeats(found: Map<String, Int>) { beats = beats + found; save() }
 
     fun keepStation(s: Station, on: Boolean) {
         stations = if (on) listOf(s) + stations.filter { it.id != s.id } else stations.filter { it.id != s.id }
+        save()
+    }
+
+    fun keepDownload(d: Download) { downloads = listOf(d) + downloads.filter { it.station.id != d.station.id }; save() }
+    fun forgetDownload(id: String) { downloads = downloads.filter { it.station.id != id }; save() }
+    fun keepCovers(new: Map<String, String>) { covers = covers + new; save() }
+    fun keepFolders(only: Set<String>, without: Set<String>) { foldersIn = only; foldersOut = without; save() }
+    fun keepSaver(mode: String, kbps: Int) { saver = mode; saverKbps = kbps; save() }
+    fun keepAutoInfo(on: Boolean) { autoInfo = on; save() }
+    fun keepLanguage(code: String) { language = code; save() }
+    fun keepLyricsLanguage(code: String) { lyricsLanguage = code; save() }
+    fun keepAudiusKey(key: String) { audiusKey = key; save() }
+    fun keepLastFm(a: LastFmAccount) { lastFm = a; save() }
+    fun keepScrobbles(l: List<JSONObject>) { scrobbles = l.takeLast(500); save() }
+
+    fun keepCrossfade(seconds: Int) {
+        if (seconds > 0) crossfadeLast = seconds
+        crossfade = seconds
+        save()
+    }
+
+    fun artistName(name: String) = artistNames[name] ?: name
+
+    /** An empty name gives the original one back. */
+    fun renameArtist(shown: String, name: String) {
+        val from = artistNames.filterValues { it == shown }.keys
+        artistNames = if (name.isBlank()) artistNames - from else artistNames + (from.ifEmpty { setOf(shown) }).associateWith { name }
         save()
     }
 
@@ -148,6 +229,7 @@ object Store {
     /** Same file format as the web app, so a backup made in one opens in the other. */
     fun backup(): String {
         val o = JSONObject().put("dx", "backup").put("v", 1).put("app", "Sonodial")
+        o.put("set", JSONObject().put("tx", crossfade)).put("ls", JSONObject().put("dx_artal", JSONObject(artistNames).toString()))
         o.put("pls", JSONObject().apply { playlists.forEach { put(it.name, JSONArray(it.keys)) } })
         o.put("sm", JSONArray(smart.map(::smartTo)))
         o.put("trk", JSONArray((likes + edits.keys).distinct().map { k ->
@@ -188,6 +270,7 @@ object Store {
             if (l.isNotEmpty()) saveLyrics(k, l)
         }
         likes = likes + fav
+        o.optJSONObject("ls")?.optString("dx_artal")?.takeIf { it.startsWith("{") }?.let { artistNames = texts(JSONObject(it)) + artistNames }
         val p = HashMap(plays)
         for ((k, v) in counts(o.optJSONObject("st")?.optJSONObject("p"))) p[k] = maxOf(p[k] ?: 0, v)
         plays = p
@@ -198,7 +281,7 @@ object Store {
 
     private fun editFrom(o: JSONObject) = Edit(
         o.optString("title"), o.optString("artist"), o.optString("album"), o.optString("genre"),
-        o.optString("year").take(4).toIntOrNull() ?: 0, o.optString("bpm").toIntOrNull() ?: 0
+        o.optString("year").take(4).toIntOrNull() ?: 0, if (o.has("bpm")) o.optInt("bpm") else -1
     )
 
     private fun editTo(e: Edit) = JSONObject().put("title", e.title).put("artist", e.artist).put("album", e.album).put("genre", e.genre)
@@ -239,6 +322,7 @@ object Store {
             )
         }))
 
+    private fun texts(o: JSONObject?): Map<String, String> = if (o == null) emptyMap() else o.keys().asSequence().associateWith { o.optString(it) }
     private fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
     private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
     private fun counts(o: JSONObject?): Map<String, Int> = if (o == null) emptyMap() else o.keys().asSequence().associateWith { o.optInt(it) }

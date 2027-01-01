@@ -17,8 +17,8 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "2.0-etapa2"
-        resourceConfigurations += listOf("en", "es")
+        versionName = "2.0-etapa3"
+        resourceConfigurations += listOf("en", "es", "pt", "fr", "de", "it")
     }
 
     signingConfigs {
@@ -34,17 +34,19 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (keyFile != null) "own" else "debug")
         }
     }
 
     buildFeatures { compose = true }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    packaging { resources.excludes += listOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.md", "META-INF/INDEX.LIST", "META-INF/versions/9/module-info.class") }
     lint { abortOnError = false }
 }
 
@@ -59,6 +61,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.3")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.9.0")
     testImplementation("junit:junit:4.13.2")

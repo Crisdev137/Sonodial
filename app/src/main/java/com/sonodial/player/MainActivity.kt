@@ -1,8 +1,10 @@
 package com.sonodial.player
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -64,6 +66,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.lifecycleScope
+import java.util.Locale
 import kotlin.math.pow
 import kotlinx.coroutines.launch
 
@@ -75,6 +79,22 @@ private val MINI = 56.dp
 private val GAP = 8.dp
 
 class MainActivity : ComponentActivity() {
+    /** The language picked in the settings of the app wins over the one of the phone. */
+    override fun attachBaseContext(base: Context) {
+        Store.init(base)
+        val code = Store.language
+        if (code.isEmpty()) return super.attachBaseContext(base)
+        val c = Configuration(base.resources.configuration)
+        c.setLocale(Locale.forLanguageTag(code))
+        super.attachBaseContext(base.createConfigurationContext(c))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the page of Last.fm where the app is allowed.
+        if (Store.lastFm.token.isNotEmpty()) lifecycleScope.launch { LastFm.finish() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
@@ -216,6 +236,7 @@ private fun Main(vm: PlayerViewModel) {
 
         if (ui != null) {
             nav.draft?.let { d -> key(d) { SmartEditor(ui, d) } }
+            nav.story?.let { s -> key(s) { StoryScreen(vm, s) } }
             Sheets(ui)
         }
     }
@@ -254,6 +275,8 @@ private fun Pages(ui: Ui) {
             is Screen.PlaylistPage -> PlaylistPage(ui, s.id)
             is Screen.SmartPage -> SmartPage(ui, s.id)
             Screen.SettingsPage -> SettingsScreen(ui)
+            Screen.Duplicates -> DuplicatesScreen(ui)
+            Screen.Downloads -> DownloadsScreen(ui)
         }
     }
 }

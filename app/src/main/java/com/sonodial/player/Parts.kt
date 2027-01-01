@@ -81,6 +81,18 @@ fun softGradient(c: Color) = Brush.linearGradient(listOf(mix(c, Color.White, .22
 @Composable
 fun songCount(n: Int) = pluralStringResource(R.plurals.songs, n, n)
 
+/** The blurred cover under a dark veil: the look of the cards and the mini player. */
+@Composable
+fun Frosted(cover: Cover?, modifier: Modifier, dark: Float) {
+    Box(modifier.background(Color(0xFF19191B))) {
+        val b = cover?.blurred
+        if (b != null) {
+            Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+            Box(Modifier.fillMaxSize().background(Color(0xFF0C0C0E).copy(alpha = dark)))
+        }
+    }
+}
+
 /** Colour and note shown when a song has no cover. */
 @Composable
 fun NoCover(name: String, modifier: Modifier = Modifier) {
@@ -93,9 +105,9 @@ fun NoCover(name: String, modifier: Modifier = Modifier) {
 @Composable
 fun Thumb(track: Track, modifier: Modifier, corner: Shape, card: Boolean = false) {
     val context = LocalContext.current
-    var image by remember(track.id) { mutableStateOf(Art.cachedThumb(track, card)) }
-    var none by remember(track.id) { mutableStateOf(Art.hasNone(track)) }
-    LaunchedEffect(track.id) {
+    var image by remember(track.id, Art.version) { mutableStateOf(Art.cachedThumb(track, card)) }
+    var none by remember(track.id, Art.version) { mutableStateOf(Art.hasNone(track)) }
+    LaunchedEffect(track.id, Art.version) {
         if (image == null && !none) {
             image = Art.thumb(context, track, card)
             none = image == null

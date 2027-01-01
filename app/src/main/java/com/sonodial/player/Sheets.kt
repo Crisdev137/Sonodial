@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 
 /** Panel that comes up from the bottom. It follows the finger and closes when it is dragged down. */
 @Composable
-fun BottomPanel(open: Boolean, onClose: () -> Unit, onGone: () -> Unit, content: @Composable () -> Unit) {
+fun BottomPanel(cover: Cover?, open: Boolean, onClose: () -> Unit, onGone: () -> Unit, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     val shift = remember { Animatable(1f) }
     var height by remember { mutableFloatStateOf(1f) }
@@ -96,13 +96,17 @@ fun BottomPanel(open: Boolean, onClose: () -> Unit, onGone: () -> Unit, content:
     val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1 - shift.value }.background(Color(0x99000000)).tap(onClick = onClose))
-        Column(
+        Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(top = 40.dp)
                 .onSizeChanged { height = it.height.toFloat().coerceAtLeast(1f) }
                 .graphicsLayer { translationY = shift.value * height }
-                .clip(shape).background(Color(0xFF19191B)).border(1.dp, Outline, shape).tap { }.imePadding()
-                .nestedScroll(drag).verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(top = 14.dp, bottom = 12.dp)
-        ) { content() }
+                .clip(shape).border(1.dp, Outline, shape).tap { }
+        ) {
+            Frosted(cover, Modifier.matchParentSize(), .66f)
+            Column(
+                Modifier.fillMaxWidth().imePadding().nestedScroll(drag).verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(top = 14.dp, bottom = 12.dp)
+            ) { content() }
+        }
     }
 }
 
@@ -113,7 +117,7 @@ fun Sheets(ui: Ui) {
     var shown by remember { mutableStateOf<Sheet?>(null) }
     if (wanted != null && shown != wanted) shown = wanted
     val s = shown ?: return
-    BottomPanel(wanted != null, { nav.sheet = null }, { if (nav.sheet == null) shown = null }) { key(s) { SheetBody(ui, s) } }
+    BottomPanel(ui.vm.cover, wanted != null, { nav.sheet = null }, { if (nav.sheet == null) shown = null }) { key(s) { SheetBody(ui, s) } }
 }
 
 @Composable
@@ -158,6 +162,7 @@ private fun SheetBody(ui: Ui, s: Sheet) {
             val album = ui.catalog.album(t.albumId)
             if (t.album.isNotEmpty() && album != null) Item(Icons.disc, stringResource(R.string.go_album)) { close(); nav.show(Screen.AlbumPage(t.albumId)) }
             if (ui.catalog.artist(t.mainArtist) != null) Item(Icons.person, stringResource(R.string.go_artist)) { close(); nav.show(Screen.ArtistPage(t.mainArtist)) }
+            Item(Icons.share, stringResource(R.string.share_story)) { close(); nav.story = Story(t.title, t.artist, t) }
             Item(Icons.edit, stringResource(R.string.edit_info)) { nav.sheet = Sheet.EditInfo(t) }
             Item(Icons.info, stringResource(R.string.file_info)) { nav.sheet = Sheet.Info(t) }
             Item(Icons.trash, stringResource(R.string.hide)) { vm.hide(t); close() }
@@ -166,7 +171,6 @@ private fun SheetBody(ui: Ui, s: Sheet) {
             Head(stringResource(R.string.saved_in))
             Item(Icons.plus, stringResource(R.string.new_playlist)) { nav.sheet = Sheet.NewPlaylist(s.tracks) }
             val keys = s.tracks.map { it.key }
-            if (keys.size == 1) Check(R.string.your_likes, keys[0] in Store.likes, { Icon(Icons.heartFull, LikeGreen, size = 24.dp) }) { Store.setLiked(keys[0], !it) }
             Store.playlists.forEach { p ->
                 val inside = p.keys.containsAll(keys)
                 Check(p.name, inside, { Mosaic(vm.pick(p.keys), Modifier.size(42.dp), ThumbCorner) }) { on ->
@@ -220,6 +224,20 @@ private fun SheetBody(ui: Ui, s: Sheet) {
             Item(Icons.playNext, stringResource(R.string.play_next)) { vm.playNext(s.tracks); close() }
             Item(Icons.plusCircle, stringResource(R.string.add_to_playlist)) { nav.sheet = Sheet.AddTo(s.tracks) }
             Item(Icons.shuffle, stringResource(R.string.shuffle)) { ui.shuffle(s.tracks); close() }
+            if (s.album != null || s.artist != null) Item(Icons.share, stringResource(R.string.share_story)) { close(); nav.story = Story(s.title, s.album?.artist.orEmpty(), s.tracks[0]) }
+            if (s.album != null) Item(Icons.edit, stringResource(R.string.edit_album)) { nav.sheet = Sheet.EditAlbum(s.album) }
+            if (s.artist != null) Item(Icons.edit, stringResource(R.string.edit_artist)) { nav.sheet = Sheet.EditArtist(s.artist.name) }
+        }
+        is Sheet.EditAlbum -> EditAlbum(ui, s.album)
+        is Sheet.EditArtist -> EditArtist(ui, s.name)
+        is Sheet.EditLyrics -> EditLyrics(ui, s.track)
+        is Sheet.Folders -> Folders(ui, s.without)
+        is Sheet.IconSheet -> IconPicker(::close)
+        is Sheet.LastFmSheet -> LastFmForm(ui)
+        is Sheet.AudiusSheet -> AudiusForm(ui)
+        is Sheet.Choice -> {
+            Head(s.title)
+            s.options.forEach { (id, name) -> Item(null, name, trailing = { if (id == s.selected) Mark(true) }) { close(); s.pick(id) } }
         }
         is Sheet.Info -> Info(s.track)
         is Sheet.EditInfo -> EditInfo(ui, s.track)
@@ -286,7 +304,7 @@ private fun PickSongs(ui: Ui, name: String) {
             ui.nav.open(Screen.PlaylistPage(p.id))
         }
     }
-    TextBox(query, stringResource(R.string.search_hint), ui.accent, Modifier.padding(horizontal = 20.dp), false, onDone = { focus.clearFocus() }) { query = it }
+    TextBox(query, stringResource(R.string.search_hint), ui.accent, Modifier.padding(horizontal = 20.dp), onDone = { focus.clearFocus() }) { query = it }
     Spacer(Modifier.height(6.dp))
     found.forEach { t ->
         key(t.key) {
@@ -335,16 +353,18 @@ private fun EditInfo(ui: Ui, t: Track) {
     Label(stringResource(R.string.edit_info), Modifier.padding(horizontal = 20.dp), 18.sp, FontWeight.SemiBold)
     Label(stringResource(R.string.edit_about), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), 13.sp, color = Muted, lines = 3)
     @Composable
-    fun line(name: Int, v: String, digits: Boolean = false, set: (String) -> Unit) {
+    fun line(name: Int, v: String, digits: Boolean = false, focus: Boolean = false, set: (String) -> Unit) {
         Label(stringResource(name), Modifier.padding(start = 20.dp, top = 10.dp, bottom = 5.dp), 13.sp, color = Soft)
-        TextBox(v, "", ui.accent, Modifier.padding(horizontal = 20.dp), false, type = if (digits) KeyboardType.Number else KeyboardType.Text) { set(if (digits) it.filter(Char::isDigit).take(4) else it) }
+        TextBox(v, "", ui.accent, Modifier.padding(horizontal = 20.dp), focus, type = if (digits) KeyboardType.Number else KeyboardType.Text) { set(if (digits) it.filter(Char::isDigit).take(4) else it) }
     }
-    line(R.string.title, title) { title = it }
+    CoverRow(ui, t, listOf(t.key), artist, album)
+    line(R.string.title, title, focus = true) { title = it }
     line(R.string.artist, artist) { artist = it }
     line(R.string.album, album) { album = it }
     line(R.string.genre, genre) { genre = it }
     line(R.string.year, year, true) { year = it }
     line(R.string.bpm, bpm, true) { bpm = it.take(3) }
+    Item(Icons.lyrics, stringResource(R.string.edit_lyrics)) { ui.nav.sheet = Sheet.EditLyrics(t) }
     if (t.key in Store.edits) Item(null, stringResource(R.string.edit_undo), Color.White) { ui.vm.saveInfo(t, null); ui.nav.sheet = null }
     Buttons(stringResource(R.string.save), title.isNotBlank(), { ui.nav.sheet = null }) {
         ui.vm.saveInfo(t, Edit(title.trim(), artist.trim(), album.trim(), genre.trim(), year.toIntOrNull() ?: 0, bpm.toIntOrNull() ?: 0))

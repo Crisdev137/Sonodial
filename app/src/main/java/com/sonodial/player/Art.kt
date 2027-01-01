@@ -10,6 +10,9 @@ import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
@@ -36,9 +39,13 @@ object Art {
     fun hasNone(t: Track): Boolean = synchronized(missing) { t.id in missing }
     fun cachedCover(t: Track): Cover? = covers.get(t.id)
 
-    fun albumUri(t: Track): Uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), t.artId)
+    fun albumUri(t: Track): Uri = if (t.folder == Online.FOLDER) Uri.EMPTY else ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), t.artId)
+
+    /** Changes when a cover changes, so the screens ask for it again. */
+    var version by mutableIntStateOf(0); private set
 
     fun clear() {
+        version++
         thumbs.evictAll()
         covers.evictAll()
         synchronized(missing) { missing.clear() }
@@ -50,7 +57,7 @@ object Art {
         return withContext(Dispatchers.IO) {
             gate.withPermit {
                 val px = if (card) CARD else THUMB
-                val b = (if (t.online) online(t, px) else small(context, t, px) ?: Online.savedCover(context, t)?.let { decode(it, px) } ?: embedded(context, t, px))?.asImageBitmap()
+                val b = (if (t.online) online(t, px) else own(context, t, px) ?: small(context, t, px) ?: embedded(context, t, px))?.asImageBitmap()
                 if (b != null) thumbs.put(slot(t, card), b) else synchronized(missing) { missing.add(t.id) }
                 b
             }
@@ -60,7 +67,7 @@ object Art {
     suspend fun cover(context: Context, t: Track): Cover {
         covers.get(t.id)?.let { return it }
         return withContext(Dispatchers.IO) {
-            val b = if (t.online) online(t, 720) else embedded(context, t, 720) ?: Online.savedCover(context, t)?.let { decode(it, 720) } ?: small(context, t, 800)
+            val b = if (t.online) online(t, 720) else own(context, t, 720) ?: embedded(context, t, 720) ?: small(context, t, 800)
             val c = if (b == null) intArrayOf(paletteFor(t.title).toInt()).let { Cover(null, null, accentOf(it), brightness(it)) } else make(b)
             covers.put(t.id, c)
             c
@@ -74,8 +81,10 @@ object Art {
         null
     }
 
+    private fun own(context: Context, t: Track, px: Int): Bitmap? = Covers.file(context, t)?.let { decode(it.readBytes(), px) }
+
     private fun online(t: Track, px: Int): Bitmap? = try {
-        Online.picture(t.artUrl)?.let { decode(it, px) }
+        Net.picture(t.artUrl)?.let { decode(it, px) }
     } catch (e: Exception) {
         null
     }

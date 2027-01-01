@@ -94,7 +94,7 @@ fun SmartEditor(ui: Ui, start: SmartPlaylist) {
                 SmartCover(p, 88.dp)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Label(stringResource(R.string.name), Modifier.padding(bottom = 5.dp), 13.sp, color = Soft)
-                    TextBox(p.name, fallback.ifEmpty { stringResource(R.string.playlist_name) }, ui.accent, focus = false, onDone = { focus.clearFocus() }) { p = p.copy(name = it.take(60)) }
+                    TextBox(p.name, fallback.ifEmpty { stringResource(R.string.playlist_name) }, ui.accent, focus = new, onDone = { focus.clearFocus() }) { p = p.copy(name = it.take(60)) }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -142,7 +142,7 @@ fun SmartEditor(ui: Ui, start: SmartPlaylist) {
     }
 
     val s = shown ?: return
-    BottomPanel(pick != null, { pick = null }, { if (pick == null) shown = null }) {
+    BottomPanel(ui.vm.cover, pick != null, { pick = null }, { if (pick == null) shown = null }) {
         when (s) {
             Pick.Fields -> {
                 Heading(stringResource(R.string.add_rule))
@@ -207,7 +207,7 @@ private fun Values(ui: Ui, r: Rule, set: (Rule) -> Unit) {
                     set(if (name == R.string.from) r.copy(low = v, high = maxOf(v, r.high)) else r.copy(high = v, low = minOf(v, r.low)))
                 })
             }
-            val left = ui.catalog.tracks.count { it.bpm == 0 }
+            val left = ui.catalog.own.count { it.bpm == 0 }
             if (left > 0) Label(stringResource(R.string.without_bpm, left), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), 14.sp, color = Muted, lines = 2)
             val run = ui.vm.analyzing
             if (run != null) Label(stringResource(R.string.analyzing, run.first, run.second), Modifier.padding(horizontal = 20.dp, vertical = 8.dp), 15.sp, FontWeight.SemiBold, ui.accent, numbers = true)

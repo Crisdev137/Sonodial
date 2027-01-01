@@ -27,6 +27,8 @@ sealed interface Screen {
     data class PlaylistPage(val id: String) : Screen
     data class SmartPage(val id: String) : Screen
     data object SettingsPage : Screen
+    data object Duplicates : Screen
+    data object Downloads : Screen
 }
 
 enum class Overlay { NONE, QUEUE, LYRICS }
@@ -39,7 +41,17 @@ sealed interface Sheet {
     data class PlaylistMenu(val id: String) : Sheet
     data class Rename(val id: String) : Sheet
     data class SmartMenu(val id: String) : Sheet
-    data class ListMenu(val title: String, val tracks: List<Track>) : Sheet
+    data class ListMenu(val title: String, val tracks: List<Track>, val album: Album? = null, val artist: Group? = null) : Sheet
+    data class EditAlbum(val album: Album) : Sheet
+    data class EditArtist(val name: String) : Sheet
+    data class EditLyrics(val track: Track) : Sheet
+    data class Folders(val without: Boolean) : Sheet
+    data object IconSheet : Sheet
+    data object LastFmSheet : Sheet
+    data object AudiusSheet : Sheet
+
+    /** A short list to pick one thing from. */
+    class Choice(val title: String, val options: List<Pair<String, String>>, val selected: String, val pick: (String) -> Unit) : Sheet
     data class PickSongs(val name: String) : Sheet
     data class Delete(val id: String, val name: String) : Sheet
     data class EditInfo(val track: Track) : Sheet
@@ -54,6 +66,9 @@ class Navigation {
     var stack by mutableStateOf(emptyList<Screen>()); private set
     var sheet by mutableStateOf<Sheet?>(null)
     var overlay by mutableStateOf(Overlay.NONE)
+
+    /** The picture being made to share. */
+    var story by mutableStateOf<Story?>(null)
 
     /** Set to true to ask the full player to close. */
     var closePlayer by mutableStateOf(false)
@@ -71,5 +86,7 @@ class Navigation {
     fun open(s: Screen) { if (stack.lastOrNull() != s) stack = stack + s }
     fun back() { if (stack.isNotEmpty()) stack = stack.dropLast(1) else tab = Tab.HOME }
     fun go(t: Tab) { tab = t; stack = emptyList() }
+    /** The page of an artist whose name changed no longer exists. */
+    fun leaveArtist(name: String) { stack = stack.filterNot { it is Screen.ArtistPage && it.name.equals(name, true) } }
     fun forget(id: String) { stack = stack.filterNot { it == Screen.PlaylistPage(id) || it == Screen.SmartPage(id) } }
 }

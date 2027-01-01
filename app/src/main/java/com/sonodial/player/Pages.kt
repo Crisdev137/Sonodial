@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.DateFormat
+import kotlin.math.roundToInt
 import java.util.Date
 
 fun Modifier.aspect() = aspectRatio(1f)
@@ -101,7 +102,7 @@ fun ArtistsScreen(ui: Ui) {
             Hairline()
         }
         items(artists, key = { it.name }) { a ->
-            GroupRow(a, if (a.tracks.any { it.key == ui.now.key }) ui.accent else Color.White) { ui.nav.open(Screen.ArtistPage(a.name)) }
+            GroupRow(a, if (a.tracks.any { it.key == ui.now.key }) ui.accent else Color.White, { ui.nav.sheet = Sheet.EditArtist(a.name) }) { ui.nav.open(Screen.ArtistPage(a.name)) }
             Hairline()
         }
     }
@@ -214,7 +215,7 @@ fun QualityPage(ui: Ui, q: Quality) = ListPage(ui, qualityName(q), Color(bpmColo
 
 @Composable
 fun BpmPage(ui: Ui, bpm: Int) {
-    val songs = remember(ui.catalog, bpm) { ui.catalog.tracks.filter { it.bpm == bpm } }
+    val songs = remember(ui.catalog, bpm) { ui.catalog.own.filter { it.bpm == bpm } }
     ListPage(ui, if (bpm == 0) stringResource(R.string.no_bpm) else "$bpm BPM", if (bpm == 0) Color(0xFF55555A) else Color(bpmColor(bpm)), songs)
 }
 
@@ -256,15 +257,21 @@ fun SmartPage(ui: Ui, id: String) {
 @Composable
 private fun coverOf(t: Track): Cover? {
     val context = LocalContext.current
-    var c by remember(t.id) { mutableStateOf(Art.cachedCover(t)) }
-    LaunchedEffect(t.id) { if (c == null) c = Art.cover(context, t) }
+    var c by remember(t.id, Art.version) { mutableStateOf(Art.cachedCover(t)) }
+    LaunchedEffect(t.id, Art.version) { if (c == null) c = Art.cover(context, t) }
     return c
 }
+
+private val triedCovers = HashSet<Long>()
 
 @Composable
 fun AlbumPage(ui: Ui, id: Long) {
     val a = ui.catalog.album(id) ?: return
     val cover = coverOf(a.tracks[0])
+    // An album without a cover looks for one by itself, once.
+    LaunchedEffect(cover, Store.autoInfo) {
+        if (cover != null && cover.image == null && Store.autoInfo && a.artist.isNotEmpty() && triedCovers.add(a.id)) Info.albumCover(a.artist, a.name).picture?.let { ui.vm.saveCover(a.tracks.map { it.key }, it) }
+    }
     val total = clock(a.tracks.sumOf { it.durationMs })
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ui.bottom) {
         item {
@@ -286,10 +293,11 @@ fun AlbumPage(ui: Ui, id: Long) {
                     Label("$type · ${songCount(a.tracks.size)} · $total", Modifier.padding(top = 4.dp), 14.sp, color = Color(0xCCFFFFFF))
                     val artist = ui.catalog.artist(a.artist)
                     if (artist != null) Row(Modifier.tap { ui.nav.open(Screen.ArtistPage(artist.name)) }.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Thumb(artist.tracks[0], Modifier.size(24.dp), CircleShape)
+                        ArtistPhoto(artist, Modifier.size(24.dp), CircleShape)
                         Label(artist.name, Modifier.padding(start = 8.dp), 16.sp, FontWeight.SemiBold)
                     }
-                    Actions(ui, a.name, a.tracks)
+                    Actions(ui, a.name, a.tracks, Sheet.ListMenu(a.name, a.tracks, album = a))
+                    About(a.name, a.artist, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -299,9 +307,9 @@ fun AlbumPage(ui: Ui, id: Long) {
 }
 
 @Composable
-private fun Actions(ui: Ui, name: String, songs: List<Track>) {
+private fun Actions(ui: Ui, name: String, songs: List<Track>, menu: Sheet) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(Icons.dots, stringResource(R.string.options_for, name), size = 21.dp) { ui.nav.sheet = Sheet.ListMenu(name, songs) }
+        IconButton(Icons.dots, stringResource(R.string.options_for, name), size = 21.dp) { ui.nav.sheet = menu }
         Spacer(Modifier.weight(1f))
         IconButton(Icons.shuffle, stringResource(R.string.shuffle)) { ui.shuffle(songs) }
         Spacer(Modifier.width(16.dp))
@@ -317,10 +325,11 @@ fun ArtistPage(ui: Ui, name: String) {
     Page(ui) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) { IconButton(Icons.back, stringResource(R.string.back)) { ui.nav.back() } }
-            Thumb(a.tracks[0], Modifier.padding(start = 16.dp, top = 4.dp).size(128.dp), CircleShape, true)
+            ArtistPhoto(a, Modifier.padding(start = 16.dp, top = 4.dp).size(128.dp), CircleShape, true)
             Label(a.name, Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp), 24.sp, FontWeight.SemiBold, lines = 2)
             Label(songCount(songs.size) + if (albums.isEmpty()) "" else " · " + pluralStringResource(R.plurals.release_count, albums.size, albums.size), Modifier.padding(horizontal = 16.dp, vertical = 2.dp), 14.sp, color = Muted)
-            Actions(ui, a.name, songs)
+            Actions(ui, a.name, songs, Sheet.ListMenu(a.name, songs, artist = a))
+            About(a.name, null)
         }
         if (albums.isNotEmpty()) item {
             SectionTitle(stringResource(R.string.discography), ui.accent)
@@ -375,21 +384,38 @@ fun SettingsScreen(ui: Ui) {
                 Store.keepFilter(!Store.filter)
                 vm.rescan()
             }
+            Setting(stringResource(R.string.folders_in), if (Store.foldersIn.isEmpty()) stringResource(R.string.all_folders) else pluralStringResource(R.plurals.folders, Store.foldersIn.size, Store.foldersIn.size)) { ui.nav.sheet = Sheet.Folders(false) }
+            Setting(stringResource(R.string.folders_out), if (Store.foldersOut.isEmpty()) stringResource(R.string.none) else pluralStringResource(R.plurals.folders, Store.foldersOut.size, Store.foldersOut.size)) { ui.nav.sheet = Sheet.Folders(true) }
+            Setting(stringResource(R.string.duplicates), stringResource(R.string.duplicates_about)) { ui.nav.open(Screen.Duplicates) }
             if (Store.hidden.isNotEmpty()) Setting(stringResource(R.string.show_hidden), songCount(Store.hidden.size)) {
                 Store.unhideAll()
                 vm.refresh()
             }
-            Setting(stringResource(R.string.language), stringResource(R.string.language_about)) {
-                try {
-                    val uri = android.net.Uri.fromParts("package", context.packageName, null)
-                    context.startActivity(
-                        android.content.Intent(if (android.os.Build.VERSION.SDK_INT >= 33) android.provider.Settings.ACTION_APP_LOCALE_SETTINGS else android.provider.Settings.ACTION_LOCALE_SETTINGS)
-                            .apply { if (android.os.Build.VERSION.SDK_INT >= 33) data = uri }
-                    )
-                } catch (e: android.content.ActivityNotFoundException) {
-                    // This phone has no screen for it.
+            SectionTitle(stringResource(R.string.playback), ui.accent)
+            val fade = Store.crossfade
+            Setting("Crossfade", if (fade == 0) stringResource(R.string.gapless) else stringResource(R.string.seconds, fade), { Switch(fade > 0, ui.accent) }) { Store.keepCrossfade(if (fade > 0) 0 else Store.crossfadeLast) }
+            if (fade > 0) Line((fade - 1) / 11f, "Crossfade", Modifier.fillMaxWidth().padding(horizontal = 16.dp), onChange = { Store.keepCrossfade(1 + (it * 11).roundToInt()) })
+            val modes = listOf("auto" to stringResource(R.string.saver_auto), "on" to stringResource(R.string.saver_on), "off" to stringResource(R.string.off))
+            val levels = listOf("64" to stringResource(R.string.q_low), "96" to stringResource(R.string.q_std), "128" to stringResource(R.string.q_high))
+            val saver = stringResource(R.string.saver)
+            val level = stringResource(R.string.saver_quality)
+            Setting(saver, modes.first { it.first == Store.saver }.second) { ui.nav.sheet = Sheet.Choice(saver, modes, Store.saver) { Store.keepSaver(it, Store.saverKbps) } }
+            if (Store.saver != "off") Setting(level, levels.firstOrNull { it.first == "${Store.saverKbps}" }?.second.orEmpty()) { ui.nav.sheet = Sheet.Choice(level, levels, "${Store.saverKbps}") { Store.keepSaver(Store.saver, it.toInt()) } }
+            SectionTitle(stringResource(R.string.appearance), ui.accent)
+            val language = stringResource(R.string.language)
+            val phone = stringResource(R.string.language_about)
+            val activity = context as? android.app.Activity
+            Setting(language, LANGUAGES.find { it.first == Store.language }?.second ?: phone) {
+                ui.nav.sheet = Sheet.Choice(language, listOf("" to phone) + LANGUAGES, Store.language) {
+                    Store.keepLanguage(it)
+                    activity?.recreate()
                 }
             }
+            Setting(stringResource(R.string.app_icon), iconName()) { ui.nav.sheet = Sheet.IconSheet }
+            SectionTitle(stringResource(R.string.services), ui.accent)
+            Setting(stringResource(R.string.auto_info), stringResource(R.string.auto_info_about), { Switch(Store.autoInfo, ui.accent) }) { Store.keepAutoInfo(!Store.autoInfo) }
+            Setting("Last.fm", if (Store.lastFm.session.isEmpty()) stringResource(R.string.not_connected) else Store.lastFm.user) { ui.nav.sheet = Sheet.LastFmSheet }
+            Setting("Audius", stringResource(if (Store.audiusKey.isEmpty()) R.string.no_key else R.string.own_key)) { ui.nav.sheet = Sheet.AudiusSheet }
             SectionTitle(stringResource(R.string.lyrics), ui.accent)
             Setting(stringResource(R.string.auto_lyrics), stringResource(R.string.auto_lyrics_about), { Switch(Store.autoLyrics, ui.accent) }) { Store.keepAutoLyrics(!Store.autoLyrics) }
             SectionTitle(stringResource(R.string.audio_quality), ui.accent)
@@ -398,6 +424,34 @@ fun SettingsScreen(ui: Ui) {
             Setting(stringResource(R.string.backup_export), stringResource(R.string.backup_export_about)) { export.launch("Sonodial respaldo.json") }
             Setting(stringResource(R.string.backup_import), stringResource(R.string.backup_import_about)) { import.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }
             Label("Sonodial Beta ${stringResource(R.string.version)}", Modifier.fillMaxWidth().padding(24.dp), 13.sp, color = Muted, align = TextAlign.Center)
+        }
+    }
+}
+
+val LANGUAGES = listOf("es" to "Español", "en" to "English", "pt" to "Português", "fr" to "Français", "de" to "Deutsch", "it" to "Italiano")
+
+/** Repeated songs. The best copy of each one stays; the others can be taken out of the library. */
+@Composable
+fun DuplicatesScreen(ui: Ui) {
+    val groups = remember(ui.catalog) { repeated(ui.catalog.own) }
+    var out by remember(groups) { mutableStateOf(groups.flatMap { it.drop(1) }.map { it.key }.toSet()) }
+    Page(ui) {
+        item {
+            ScreenTitle(stringResource(R.string.duplicates), ui.accent)
+            if (groups.isNotEmpty()) {
+                Label(stringResource(R.string.duplicates_hint), Modifier.padding(horizontal = 16.dp), 14.sp, color = Muted, lines = 3)
+                WhiteButton(stringResource(R.string.remove_count, out.size), Modifier.padding(16.dp), out.isNotEmpty()) { ui.vm.hideAll(out) }
+            }
+        }
+        if (groups.isEmpty()) item { Message(stringResource(R.string.no_duplicates)) }
+        groups.forEach { g ->
+            item { Hairline() }
+            items(g, key = { it.id }) { t ->
+                val on = t.key in out
+                SongRow(t, ui.now, Modifier.padding(start = 16.dp, end = 16.dp), detail = listOf(t.ext.uppercase(), if (t.kbps > 0) "${t.kbps} kbps" else "").filter { it.isNotEmpty() }.joinToString(" "), trailing = { Mark(on) }) {
+                    out = if (on) out - t.key else out + t.key
+                }
+            }
         }
     }
 }

@@ -3,6 +3,8 @@ package com.sonodial.player
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -120,7 +122,7 @@ fun HomeScreen(ui: Ui) {
             }
         }
         item("bpm") { BpmSection(ui) }
-        item("pick") { TodaysPick(ui) }
+        if (c.own.isNotEmpty()) item("pick") { TodaysPick(ui) }
     }
 }
 
@@ -237,7 +239,7 @@ private fun GenreSection(ui: Ui) {
 @Composable
 private fun ArtistCard(ui: Ui, a: Group) {
     Box(Modifier.size(150.dp, 192.dp).clip(Corner).tap { ui.nav.open(Screen.ArtistPage(a.name)) }) {
-        Thumb(a.tracks[0], Modifier.fillMaxSize(), Corner, true)
+        ArtistPhoto(a, Modifier.fillMaxSize(), Corner, true)
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000)))).padding(start = 8.dp, end = 8.dp, top = 40.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -288,7 +290,7 @@ private fun Tile(color: Color, title: String, detail: String, top: @Composable (
 @Composable
 private fun BpmSection(ui: Ui) {
     val c = ui.catalog
-    val none = c.tracks.count { it.bpm == 0 }
+    val none = c.own.count { it.bpm == 0 }
     val pending = remember(c, Store.beats) { ui.vm.withoutBpm().size }
     val run = ui.vm.analyzing
     SectionTitle("BPM", ui.accent)
@@ -324,7 +326,7 @@ private fun TodaysPick(ui: Ui) {
     val t = remember(ui.catalog) {
         val now = Calendar.getInstance()
         val seed = now.get(Calendar.YEAR) * 1000L + now.get(Calendar.DAY_OF_YEAR)
-        ui.catalog.tracks.let { it[((seed * 2654435761L and 0xFFFFFFFFL) % it.size).toInt()] }
+        ui.catalog.own.let { it[((seed * 2654435761L and 0xFFFFFFFFL) % it.size).toInt()] }
     }
     val on = ui.now.key == t.key
     SectionTitle(stringResource(R.string.song_of_day), ui.accent)
@@ -419,9 +421,10 @@ fun SearchScreen(ui: Ui) {
 }
 
 @Composable
-fun GroupRow(a: Group, color: Color, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Thumb(a.tracks[0], Modifier.size(48.dp), CircleShape)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun GroupRow(a: Group, color: Color, onHold: () -> Unit = {}, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().combinedClickable(remember { MutableInteractionSource() }, null, onLongClick = onHold, onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        ArtistPhoto(a, Modifier.size(48.dp), CircleShape)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Label(a.name, size = 16.sp, weight = FontWeight.SemiBold, color = color)
             Label(songCount(a.tracks.size), size = 13.sp, color = Muted)

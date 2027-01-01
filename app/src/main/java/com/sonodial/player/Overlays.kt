@@ -2,6 +2,7 @@ package com.sonodial.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,7 +72,7 @@ fun Overlays(vm: PlayerViewModel, track: Track) {
                         Label(track.title, size = 16.sp, weight = FontWeight.SemiBold)
                         Label(artistName(track.artist), size = 14.sp, color = Color(0xD9FFFFFF))
                     }
-                    IconButton(Icons.close, stringResource(R.string.close)) { nav.overlay = Overlay.NONE }
+                    if (o == Overlay.QUEUE) IconButton(Icons.close, stringResource(R.string.close)) { nav.overlay = Overlay.NONE }
                 }
                 if (o == Overlay.QUEUE) QueueList(vm) else LyricsView(vm, track)
             }
@@ -183,24 +184,60 @@ private fun QueueList(vm: PlayerViewModel) {
 
 @Composable
 private fun LyricsView(vm: PlayerViewModel, track: Track) {
-    when (val s = vm.lyrics) {
-        LyricsState.Loading -> Unit
-        LyricsState.Searching -> Message(stringResource(R.string.lyrics_searching))
-        LyricsState.None, LyricsState.NoAnswer -> Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
-            Message(stringResource(if (s == LyricsState.None) R.string.lyrics_none else R.string.lyrics_no_answer))
-            WhiteButton(stringResource(R.string.lyrics_search)) { vm.searchLyrics() }
-            Spacer(Modifier.height(60.dp))
+    // Lines picked to share. Null when nothing is being picked.
+    var picked by remember(track.key) { mutableStateOf<Set<Int>?>(null) }
+    val state = vm.lyrics
+    val ready = (state as? LyricsState.Ready)?.lyrics
+    BackHandler(picked != null) { picked = null }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (state) {
+                LyricsState.Loading -> Unit
+                LyricsState.Searching -> Message(stringResource(R.string.lyrics_searching))
+                LyricsState.None, LyricsState.NoAnswer -> Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                    Message(stringResource(if (state == LyricsState.None) R.string.lyrics_none else R.string.lyrics_no_answer))
+                    WhiteButton(stringResource(R.string.lyrics_search)) { vm.searchLyrics() }
+                    Box(Modifier.padding(top = 6.dp).tap { vm.nav.sheet = Sheet.EditLyrics(track) }.height(46.dp).padding(horizontal = 20.dp), Alignment.Center) {
+                        Label(stringResource(R.string.add_lyrics), weight = FontWeight.SemiBold)
+                    }
+                }
+                is LyricsState.Ready -> Lines(vm, state.lyrics, picked) { i ->
+                    val p = picked.orEmpty()
+                    picked = if (i in p) p - i else if (p.size < MAX_LINES) p + i else p
+                }
+            }
         }
-        is LyricsState.Ready -> Lines(vm, track, s.lyrics)
+        val chosen = picked
+        if (chosen != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Icons.close, stringResource(R.string.cancel)) { picked = null }
+            Label(stringResource(R.string.pick_lines, chosen.size, MAX_LINES), Modifier.weight(1f).padding(horizontal = 10.dp), 15.sp, FontWeight.SemiBold)
+            WhiteButton(stringResource(R.string.share), enabled = chosen.isNotEmpty()) {
+                if (ready != null) vm.nav.story = Story(track.title, track.artist, track, chosen.sorted().map { ready.lines[it].text })
+                picked = null
+            }
+        } else Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), Arrangement.SpaceBetween) {
+            if (ready != null) IconButton(Icons.share, stringResource(R.string.share), box = 48.dp, size = 23.dp) { picked = emptySet() } else Spacer(Modifier.size(48.dp))
+            IconButton(Icons.close, stringResource(R.string.close), box = 48.dp, size = 25.dp) { vm.nav.overlay = Overlay.NONE }
+            val title = stringResource(R.string.translate_to)
+            val failed = stringResource(R.string.translate_failed)
+            val on = vm.translation != null
+            if (ready != null) IconButton(Icons.translate, stringResource(R.string.translate), if (on) LikeGreen else if (vm.translating) Color(0x66FFFFFF) else Color.White, 48.dp, 24.dp) {
+                if (on) vm.clearTranslation()
+                else vm.nav.sheet = Sheet.Choice(title, LANGUAGES, Store.lyricsLanguage) { code -> vm.translate(code) { vm.nav.sheet = Sheet.Notice(title, failed) } }
+            } else Spacer(Modifier.size(48.dp))
+        }
     }
 }
 
+private const val MAX_LINES = 6
+
 @Composable
-private fun Lines(vm: PlayerViewModel, track: Track, l: Lyrics) {
+private fun Lines(vm: PlayerViewModel, l: Lyrics, picked: Set<Int>?, onPick: (Int) -> Unit) {
     val state = rememberLazyListState()
     var line by remember(l) { mutableIntStateOf(-1) }
     val touched by state.interactionSource.collectIsDraggedAsState()
     var free by remember { mutableStateOf(false) }
+    val other = vm.translation
     // Reading ahead by hand is allowed: it follows the song again three seconds after letting go.
     LaunchedEffect(touched) {
         if (touched) free = true else if (free) {
@@ -217,15 +254,21 @@ private fun Lines(vm: PlayerViewModel, track: Track, l: Lyrics) {
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val top = maxHeight * .3f
-        LaunchedEffect(line, free) { if (l.synced && !free && line >= 0) state.animateScrollToItem(line) }
+        LaunchedEffect(line, free, other, picked == null) { if (l.synced && !free && picked == null && line >= 0) state.animateScrollToItem(line) }
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(start = 20.dp, end = 20.dp, top = if (l.synced) top else 20.dp, bottom = maxHeight * .5f)) {
             itemsIndexed(l.lines) { i, x ->
-                val on = !l.synced || i == line
-                Label(
-                    x.text.ifEmpty { if (l.synced) "♪" else "" },
-                    Modifier.fillMaxWidth().then(if (l.synced) Modifier.tap { vm.seek(x.atMs); line = i; free = false } else Modifier).padding(vertical = if (l.synced) 9.dp else 3.dp),
-                    if (l.synced) 25.sp else 19.sp, FontWeight.SemiBold, if (on) Color.White else Color(0x73FFFFFF), 12
-                )
+                val on = if (picked != null) i in picked else !l.synced || i == line
+                val color by animateColorAsState(if (on) Color.White else Color(0x73FFFFFF), tween(260), label = "line")
+                Column(
+                    Modifier.fillMaxWidth().then(
+                        if (picked != null) Modifier.tap { if (x.text.isNotBlank()) onPick(i) }
+                        else if (l.synced) Modifier.tap { vm.seek(x.atMs); line = i; free = false } else Modifier
+                    ).padding(vertical = if (l.synced) 9.dp else 3.dp)
+                ) {
+                    Label(x.text.ifEmpty { if (l.synced) "♪" else "" }, Modifier, if (l.synced) 25.sp else 19.sp, FontWeight.SemiBold, color, 12)
+                    val t = other?.getOrNull(i).orEmpty()
+                    if (t.isNotEmpty()) Label(t, Modifier.padding(top = 2.dp), if (l.synced) 17.sp else 15.sp, FontWeight.Medium, color.copy(alpha = color.alpha * .8f), 12)
+                }
             }
         }
     }

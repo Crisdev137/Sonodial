@@ -12,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -25,6 +26,9 @@ class PlaybackService : MediaSessionService() {
     private val handler = Handler(Looper.getMainLooper())
     private var heard = 0
     private var counted: String? = null
+    private var startedSec = 0L
+    private var scrobbled = false
+    private var fade: Crossfade? = null
 
     /** A song counts as played after 30 seconds of listening. Only runs while music is playing. */
     private val count = object : Runnable {
@@ -37,6 +41,12 @@ class PlaybackService : MediaSessionService() {
                 counted = key
                 Store.addPlay(key)
             }
+            // Last.fm counts a song after half of it, or after four minutes.
+            val t = key?.let { Library.byKey[it] }
+            if (!scrobbled && t != null && t.durationMs >= 30_000 && heard * 1000L >= minOf(t.durationMs / 2, 240_000)) {
+                scrobbled = true
+                LastFm.scrobble(t, startedSec)
+            }
             handler.postDelayed(this, 5000)
         }
     }
@@ -46,8 +56,14 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         Store.init(this)
         // Some stations answer from another address first.
-        val web = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("Sonodial/2.0")
-        val player = ExoPlayer.Builder(this, DefaultMediaSourceFactory(DefaultDataSource.Factory(this, web)))
+        val web = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+        val source = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, web)) { spec ->
+            if (spec.uri.scheme == YouTube.SCHEME) {
+                val url = YouTube.stream(spec.uri.host.orEmpty().ifEmpty { spec.uri.schemeSpecificPart.trimStart('/') })
+                spec.buildUpon().setUri(url).setHttpRequestHeaders(mapOf("User-Agent" to YouTube.agent(url), "Origin" to "https://www.youtube.com", "Referer" to "https://www.youtube.com/")).build()
+            } else spec.withAdditionalHeaders(mapOf("User-Agent" to "Sonodial/2.0"))
+        }
+        val player = ExoPlayer.Builder(this, DefaultMediaSourceFactory(source))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
             )
@@ -68,13 +84,18 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 heard = 0
                 counted = null
+                scrobbled = false
+                startedSec = System.currentTimeMillis() / 1000
                 val key = mediaItem?.mediaId ?: return
                 val online = Online.track(key) != null
                 if (!online) Store.played(key)
+                Library.byKey[key]?.let(LastFm::nowPlaying)
                 player.setWakeMode(if (online) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
             }
         })
+        fade = Crossfade(this, player)
         Sleep.onEnd = { player.pause() }
+        LastFm.flush()
     }
 
     private class Callback : MediaSession.Callback {
@@ -95,6 +116,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(count)
+        fade?.release()
         Sleep.cancel()
         Sleep.onEnd = {}
         session?.run {

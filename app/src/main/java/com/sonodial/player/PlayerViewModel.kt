@@ -52,6 +52,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     var lyrics by mutableStateOf<LyricsState>(LyricsState.None); private set
     private var lyricsKey: String? = null
 
+    /** The lyrics line by line in another language. */
+    var translation by mutableStateOf<List<String>?>(null); private set
+    var translating by mutableStateOf(false); private set
+
     private var controller: MediaController? = null
     private var raw = emptyList<Track>()
     private var scanJob: Job? = null
@@ -135,10 +139,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun publish(list: List<Track>) {
         raw = list
-        val edits = Store.edits
-        val hidden = Store.hidden
-        val beats = Store.beats
-        catalog = withContext(Dispatchers.Default) { Catalog.of(withChanges(list, edits, hidden, beats)) }
+        val changes = Changes()
+        catalog = withContext(Dispatchers.Default) { Catalog.of(withChanges(list, changes)) }.also { Library.byKey = it.byKey }
         controller?.let(::syncQueue)
         syncCurrent()
     }
@@ -150,7 +152,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     var analyzing by mutableStateOf<Pair<Int, Int>?>(null); private set
     private var analysis: Job? = null
 
-    fun withoutBpm() = catalog?.tracks.orEmpty().filter { it.tags != null && it.bpm == 0 && it.key !in Store.beats }
+    fun withoutBpm() = catalog?.own.orEmpty().filter { it.tags != null && it.bpm == 0 && it.key !in Store.beats }
 
     fun analyzeBpm() {
         if (analyzing != null) {
@@ -269,7 +271,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun find(p: SmartPlaylist): List<Track> {
         val liked = Store.likes.toHashSet()
         val plays = Store.plays
-        return p.find(catalog?.tracks.orEmpty().filter { it.folder != Online.FOLDER }, { plays[it.key] ?: 0 }, { it.key in liked }, System.currentTimeMillis() / 1000)
+        return p.find(catalog?.own.orEmpty(), { plays[it.key] ?: 0 }, { it.key in liked }, System.currentTimeMillis() / 1000)
     }
 
     fun download(s: Station) = viewModelScope.launch {
@@ -282,12 +284,38 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (lyricsKey == t.key && lyrics is LyricsState.Ready) return
         lyricsKey = t.key
         lyrics = LyricsState.Loading
+        translation = null
         viewModelScope.launch {
             val l = LyricsRepo.local(getApplication(), t)
             if (lyricsKey != t.key) return@launch
             if (l != null) lyrics = LyricsState.Ready(l)
             else if (Store.autoLyrics && LyricsRepo.online(getApplication())) searchLyrics()
             else lyrics = LyricsState.None
+        }
+    }
+
+    fun saveLyrics(t: Track, text: String) {
+        viewModelScope.launch(Dispatchers.IO) { LyricsRepo.save(getApplication(), t.key, text.trim()) }
+        if (current?.key == t.key) {
+            lyricsKey = t.key
+            translation = null
+            lyrics = if (text.isBlank()) LyricsState.None else LyricsState.Ready(parseLyrics(text))
+        }
+    }
+
+    fun clearTranslation() { translation = null }
+
+    fun translate(language: String, failed: () -> Unit) {
+        val t = current ?: return
+        val l = (lyrics as? LyricsState.Ready)?.lyrics ?: return
+        if (translating) return
+        Store.keepLyricsLanguage(language)
+        translating = true
+        viewModelScope.launch {
+            val r = LyricsRepo.translate(getApplication(), t, l, language)
+            translating = false
+            if (lyricsKey != t.key) return@launch
+            if (r == null) failed() else translation = r
         }
     }
 
@@ -313,8 +341,37 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun hide(t: Track) {
-        Store.hide(t.key)
+        if (t.folder == Online.FOLDER) {
+            Online.delete(getApplication(), t)
+            rescan()
+            return
+        }
+        hideAll(listOf(t.key))
+    }
+
+    fun hideAll(keys: Collection<String>) {
+        Store.hide(keys)
         refresh()
+    }
+
+    /** Every folder with music, also the ones that are not shown now. */
+    fun folders(): List<Pair<String, Int>> = raw.filter { it.folder != Online.FOLDER }.groupingBy { it.folder }.eachCount().toList().sortedBy { plain(it.first) }
+
+    fun saveAlbum(a: Album, name: String, artist: String, year: Int) {
+        for (t in a.tracks) Store.edit(t.key, Edit(t.title, if (artist == a.artist) t.artist else artist, name, t.genre, year, t.bpm))
+        refresh()
+    }
+
+    fun saveCover(keys: List<String>, picture: ByteArray) = viewModelScope.launch {
+        Covers.save(getApplication(), keys, picture)
+        current?.let { t -> if (t.key in keys) cover = Art.cover(getApplication(), t) }
+    }
+
+    /** Plays something from the internet. With the data saver on, a lighter version of the station. */
+    fun playOnline(list: List<Station>, index: Int) {
+        val s = list[index]
+        if (!s.live) return play(list.map(Online::remember), index, false)
+        viewModelScope.launch { play(listOf(Online.remember(Online.light(getApplication(), s))), 0, false) }
     }
 
     fun exportBackup(to: Uri, done: (Boolean) -> Unit) = viewModelScope.launch {

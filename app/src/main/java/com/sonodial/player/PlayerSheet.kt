@@ -11,7 +11,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -69,16 +71,19 @@ import kotlinx.coroutines.launch
 @Composable
 fun MiniPlayer(vm: PlayerViewModel, track: Track, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
-    Row(
-        modifier.fillMaxWidth().height(56.dp).clip(shape).background(Color(0xFF161618)).border(1.dp, Outline, shape).tap(onClick = onOpen).padding(start = 17.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    Box(modifier.fillMaxWidth().height(56.dp).clip(shape).border(1.dp, Outline, shape).tap(onClick = onOpen)) {
+        Frosted(vm.cover, Modifier.matchParentSize(), .74f)
+        Row(Modifier.fillMaxSize().padding(start = 17.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Label(track.title, size = 15.sp, weight = FontWeight.SemiBold)
             Label(track.artist.ifEmpty { stringResource(R.string.unknown_artist) }, size = 13.sp, color = Soft)
         }
         IconButton(if (vm.playing) Icons.pause else Icons.play, stringResource(if (vm.playing) R.string.pause else R.string.play), size = 24.dp) { vm.toggle() }
-        IconButton(Icons.next, stringResource(R.string.next), box = 48.dp, size = 30.dp) { vm.next() }
+        // It lights up the moment it is touched.
+        Box(Modifier.size(48.dp).clickable(press, null) { vm.next() }, Alignment.Center) { Icon(Icons.next, if (pressed) Color.White else Color(0x8CFFFFFF), size = 30.dp, label = stringResource(R.string.next)) }
+        }
     }
 }
 
@@ -132,7 +137,7 @@ fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
                 Spacer(Modifier.width(8.dp))
                 val station = Online.station(track.key)
                 if (station != null) {
-                    if (station.downloadable && Online.canDownload) DownloadButton(vm, station, 25)
+                    if (station.downloadable) DownloadButton(vm, station, 25)
                     LikeButton(Store.stations.any { it.id == station.id }) { Store.keepStation(station, it) }
                 } else {
                     IconButton(Icons.plusCircle, stringResource(R.string.add_to_playlist), size = 26.dp) { vm.nav.sheet = Sheet.AddTo(listOf(track)) }
@@ -160,9 +165,9 @@ fun FullPlayer(vm: PlayerViewModel, track: Track, visible: Boolean) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) {
                 val soft = Color(0xD9FFFFFF)
                 IconButton(Icons.timer, stringResource(R.string.timer), if (Sleep.endsAt != null) LikeGreen else soft, box = 48.dp) { vm.nav.sheet = Sheet.Timer }
-                IconButton(Icons.shuffle, stringResource(R.string.shuffle), if (Store.shuffle) LikeGreen else soft, box = 48.dp) { vm.toggleShuffle() }
+                if (!track.online) IconButton(Icons.shuffle, stringResource(R.string.shuffle), if (Store.shuffle) LikeGreen else soft, box = 48.dp) { vm.toggleShuffle() }
                 IconButton(Icons.queue, stringResource(R.string.queue), soft, box = 48.dp) { vm.nav.overlay = Overlay.QUEUE }
-                if (track.live) Spacer(Modifier.width(48.dp)) else IconButton(Icons.lyrics, stringResource(R.string.lyrics), soft, box = 48.dp) {
+                if (!track.online) IconButton(Icons.lyrics, stringResource(R.string.lyrics), soft, box = 48.dp) {
                     vm.loadLyrics()
                     vm.nav.overlay = Overlay.LYRICS
                 }

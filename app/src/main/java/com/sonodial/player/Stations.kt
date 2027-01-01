@@ -1,7 +1,6 @@
 package com.sonodial.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,21 +48,28 @@ private val TAGS = listOf(
 
 @Composable
 fun StationsScreen(ui: Ui) {
-    var audius by rememberSaveable { mutableStateOf(false) }
-    var tag by rememberSaveable(audius) { mutableStateOf("") }
-    var query by rememberSaveable(audius) { mutableStateOf("") }
+    var pane by rememberSaveable { mutableStateOf(Station.RADIO) }
+    val radio = pane == Station.RADIO
+    val audius = pane == Station.AUDIUS
+    var tag by rememberSaveable(pane) { mutableStateOf("") }
+    var query by rememberSaveable(pane) { mutableStateOf("") }
     var again by remember { mutableIntStateOf(0) }
     var list by remember { mutableStateOf<List<Station>?>(null) }
     var failed by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    val favorites = Store.stations.filter { it.live != audius }
-    LaunchedEffect(audius, tag, query, again) {
+    val favorites = Store.stations.filter { it.source == pane }
+    LaunchedEffect(pane, tag, query, again) {
         failed = false
         if (tag == FAVORITES) return@LaunchedEffect
         list = null
         if (query.isNotEmpty()) delay(450)
         try {
-            list = if (audius) Online.audius(query.trim()) else Online.radio(tag, query.trim())
+            list = when (pane) {
+                Station.AUDIUS -> Online.audius(query.trim())
+                // With nothing typed it starts from the artist there is more of in the library.
+                Station.YOUTUBE -> YouTube.search(query.trim().ifEmpty { ui.catalog.artists.maxByOrNull { it.tracks.size }?.name ?: "Top Hits" })
+                else -> Online.radio(tag, query.trim())
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -76,24 +81,20 @@ fun StationsScreen(ui: Ui) {
 
     LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars), contentPadding = ui.bottom) {
         item {
-            ScreenTitle(stringResource(R.string.stations), ui.accent)
+            ScreenTitle(stringResource(R.string.stations), ui.accent) { if (audius) IconButton(Icons.download, stringResource(R.string.downloads)) { ui.nav.open(Screen.Downloads) } }
             Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(Corner).background(Color(0xFF242426)).padding(3.dp)) {
-                for ((a, name) in listOf(false to stringResource(R.string.radio), true to "Audius")) {
-                    val on = audius == a
-                    Box(Modifier.weight(1f).height(36.dp).clip(ThumbCorner).background(if (on) Color.White else Color.Transparent).tap { audius = a }, Alignment.Center) {
+                for ((a, name) in listOf(Station.RADIO to stringResource(R.string.radio), Station.AUDIUS to "Audius", Station.YOUTUBE to "YouTube Music")) {
+                    val on = pane == a
+                    Box(Modifier.weight(1f).height(36.dp).clip(ThumbCorner).background(if (on) Color.White else Color.Transparent).tap { pane = a }, Alignment.Center) {
                         Label(name, size = 15.sp, weight = FontWeight.SemiBold, color = if (on) Color.Black else Color.White)
                     }
                 }
             }
             Spacer(Modifier.height(10.dp))
-            TextBox(query, stringResource(if (audius) R.string.search_audius else R.string.search_stations), ui.accent, Modifier.padding(horizontal = 16.dp), false, ImeAction.Search, onDone = { keyboard?.hide() }) { query = it }
+            TextBox(query, stringResource(if (radio) R.string.search_stations else if (audius) R.string.search_audius else R.string.search_youtube), ui.accent, Modifier.padding(horizontal = 16.dp), false, ImeAction.Search, onDone = { keyboard?.hide() }) { query = it }
             LazyRow(Modifier.padding(vertical = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(if (audius) TAGS.take(2) else TAGS) { (t, name) ->
-                    val on = t == tag
-                    val shape = RoundedCornerShape(17.dp)
-                    Box(Modifier.height(34.dp).clip(shape).background(if (on) Color.White else Color.Transparent).border(1.dp, if (on) Color.White else Color(0x80FFFFFF), shape).tap { tag = t }.padding(horizontal = 15.dp), Alignment.Center) {
-                        Label(stringResource(if (audius && t.isEmpty()) R.string.trending else name), size = 14.sp, weight = FontWeight.SemiBold, color = if (on) Color.Black else Color.White)
-                    }
+                items(if (radio) TAGS else TAGS.take(2)) { (t, name) ->
+                    Chip(stringResource(if (t.isNotEmpty() || radio) name else if (audius) R.string.trending else R.string.songs_title), t == tag) { tag = t }
                 }
             }
         }
@@ -108,8 +109,8 @@ fun StationsScreen(ui: Ui) {
         else itemsIndexed(shown, key = { _, s -> s.id }) { i, s ->
             StationRow(ui, s) {
                 keyboard?.hide()
-                // A station never ends, so it plays alone. The songs of Audius go one after another.
-                if (s.live) ui.vm.play(listOf(Online.remember(s)), 0, false) else ui.vm.play(shown.map(Online::remember), i, false)
+                // A station never ends, so it plays alone. The songs go one after another.
+                ui.vm.playOnline(shown, i)
             }
         }
     }
@@ -129,7 +130,7 @@ private fun StationRow(ui: Ui, s: Station, onClick: () -> Unit) {
             Label(detail, size = 14.sp, color = if (on) ui.accent else Muted)
         }
         if (on) Bars(ui.accent, ui.now.playing)
-        if (s.downloadable && Online.canDownload) DownloadButton(ui.vm, s)
+        if (s.downloadable) DownloadButton(ui.vm, s)
         IconButton(if (liked) Icons.heartFull else Icons.heart, stringResource(if (liked) R.string.unfavorite else R.string.favorite, s.name), if (liked) LikeGreen else Color.White, size = 21.dp) { Store.keepStation(s, !liked) }
     }
 }
@@ -137,9 +138,35 @@ private fun StationRow(ui: Ui, s: Station, onClick: () -> Unit) {
 @Composable
 fun DownloadButton(vm: PlayerViewModel, s: Station, size: Int = 21) {
     val run = Online.downloading
-    if (run?.first == s.id) Box(Modifier.size(44.dp), Alignment.Center) { Label("${run.second}%", size = 13.sp, weight = FontWeight.SemiBold, numbers = true) }
+    if (run?.first?.id == s.id) Box(Modifier.size(44.dp), Alignment.Center) { Label("${run.second}%", size = 13.sp, weight = FontWeight.SemiBold, numbers = true) }
     else {
-        val saved = vm.catalog?.tracks.orEmpty().any { it.folder == Online.FOLDER && it.title == s.name && it.artist == s.artist }
+        val saved = Store.downloads.any { it.station.id == s.id }
         IconButton(if (saved) Icons.check else Icons.download, stringResource(if (saved) R.string.downloaded else R.string.download, s.name), if (saved) LikeGreen else Color.White, size = size.dp) { if (!saved) vm.download(s) }
+    }
+}
+
+/** Songs of Audius saved in the app. One that is being downloaded shows up at once, with its progress. */
+@Composable
+fun DownloadsScreen(ui: Ui) {
+    val songs = remember(ui.catalog) { ui.catalog.tracks.filter { it.folder == Online.FOLDER }.sortedByDescending { it.addedSec } }
+    val run = Online.downloading
+    Page(ui) {
+        item { ScreenTitle(stringResource(R.string.downloads), ui.accent) }
+        if (run != null) item(run.first.id) {
+            val t = remember(run.first) { run.first.track() }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Thumb(t, Modifier.size(56.dp), Corner)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Label(t.title, size = 16.sp, weight = FontWeight.SemiBold)
+                    Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(3.dp).clip(Corner).background(Color(0x33FFFFFF))) {
+                        Box(Modifier.fillMaxWidth(run.second / 100f).height(3.dp).background(Color.White))
+                    }
+                }
+            }
+        }
+        if (songs.isEmpty() && run == null) item { Message(stringResource(R.string.no_downloads)) }
+        itemsIndexed(songs, key = { _, t -> t.id }) { i, t ->
+            SongRow(t, ui.now, Modifier.padding(start = 16.dp, end = 4.dp), onMore = { ui.nav.sheet = Sheet.Song(t) }) { ui.vm.play(songs, i) }
+        }
     }
 }

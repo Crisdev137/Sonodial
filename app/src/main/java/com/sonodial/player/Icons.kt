@@ -73,6 +73,8 @@ object Icons {
     val grid = icon("grid", paths = arrayOf("M5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z", "M15 3.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z", "M5 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z", "M15 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z"))
     val stations = icon("stations", paths = arrayOf("M10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0", "M8.3 15.8a5.300 5.300 0 0 1 0-7.600M15.700 8.200a5.300 5.300 0 0 1 0 7.600M5.400 18.700a9.400 9.400 0 0 1 0-13.400M18.600 5.300a9.400 9.400 0 0 1 0 13.400"))
     val download = icon("download", paths = arrayOf("M12 4v11M8 11.500l4 4 4-4M5 19.500h14"))
+    val translate = icon("translate", paths = arrayOf("M4 5h9M8.5 3v2M6 5c.5 3 2.5 5.5 5.5 7M12 5c-.5 3-3 6-7 8", "M12 20l4-9 4 9M13.4 17.2h5.2"))
+    val folder = icon("folder", paths = arrayOf("M3.5 7a2 2 0 0 1 2-2h3.700l2.300 2.500h7a2 2 0 0 1 2 2v7.500a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"))
     val gear = icon("gear", paths = arrayOf("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"))
 
     private fun wave(name: String, d: String) = icon(name, w = 16f, h = 16f, stroke = 1.4f, paths = arrayOf(d))
@@ -99,3 +101,5 @@ private const val NOTE_BODY = "M190.1 143.6A26.8 26.8 0 0 1 209.9 117.7L620.3 6.
 fun Icon(image: ImageVector, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, label: String? = null) {
     Image(image, label, modifier.size(size), colorFilter = ColorFilter.tint(tint))
 }
+
+val NOTE = listOf(NOTE_LEFT, NOTE_RIGHT, NOTE_BODY)
